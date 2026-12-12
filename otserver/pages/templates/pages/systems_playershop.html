@@ -1,0 +1,68 @@
+{% extends "pages/index.html" %}
+{% load static %}
+{% load i18n %}
+
+{% block title %}{% trans "Player Shop" %}{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">{% trans "Systems" %}</a> / {% trans "Player Shop" %}</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">{% trans "PLAYER SHOP" %}</h3>
+    <p class="muted systems-intro">
+      {% blocktrans %}Sell straight from your own character instead of standing in a trade channel &mdash; drag items into
+      your shop, set a price per unit, and other players buy directly from you while you're standing right
+      there (or safely offline). No crafting station or vocation requirement; every account can run one.{% endblocktrans %}
+    </p>
+
+    <h4 class="section__title">{% trans "Setting up your shop" %}</h4>
+    <ol class="steplist">
+      <li>{% blocktrans %}Stand in a <b>protection zone</b> (a temple, depot, or any other safe-zone tile) and say
+          <code>{{ shop_words }}</code> to open your shop panel.{% endblocktrans %}</li>
+      <li>{% blocktrans %}<b>Drag items in</b> to list them, and set each one's price in gold. Stackable items can be
+          listed in any quantity; equipment and other unique items are listed one at a time, keeping
+          their exact charges and stats &mdash; a listed rune stack or an enchanted weapon comes back
+          exactly as it went in, not a plain default copy.{% endblocktrans %}</li>
+      <li>{% blocktrans %}Optionally set a short <b>description</b>, shown as a floating label above your character so
+          passersby can see what you're selling without opening the shop.{% endblocktrans %}</li>
+      <li>{% blocktrans %}Click <b>Start</b>. Your shop stays open as long as you're logged in (or offline-shopping, see
+          below) and has at least one item listed. <b>Stop</b> at any time to pause it; your items and
+          prices are kept, ready to relist.{% endblocktrans %}</li>
+    </ol>
+    <p class="muted systems-intro">
+      {% blocktrans %}Items you list are held safely the moment you add them &mdash; they leave your inventory
+      immediately, the same way the market's own escrow works, so a sale always completes correctly even
+      if you're not online to see it happen. Pulling a listing back out (or stopping and removing it)
+      returns the exact item, unchanged.{% endblocktrans %}
+    </p>
+
+    <h4 class="section__title">{% trans "Buying from someone else's shop" %}</h4>
+    <ul class="rulelist">
+      <li>{% blocktrans %}Right-click a player with an active shop (their floating label shows they have one open) and
+          choose <b>Browse Shop</b>. You need to be within a couple of tiles of them.{% endblocktrans %}</li>
+      <li>{% blocktrans %}Pick an item, choose how many to buy, and confirm. The gold comes out of your <b>bank
+          balance</b>, not your carried inventory &mdash; make sure you have enough deposited.{% endblocktrans %}</li>
+      <li>{% blocktrans %}You can't buy from your own shop, and a listing that's sold out or been pulled is simply no
+          longer available.{% endblocktrans %}</li>
+      <li>{% blocktrans %}The seller's own shop panel and sale history update automatically once you buy, whether
+          they're online to see it or not.{% endblocktrans %}</li>
+    </ul>
+
+    <h4 class="section__title">{% trans "Shopping while offline" %}</h4>
+    <p class="muted systems-intro">
+      {% blocktrans %}Once your shop is <b>active</b> (started, see above), open your own shop panel and click
+      <b>Idle Shop</b> to safely close your client while your character stays in the world with your shop
+      still running &mdash; the button is just a shortcut for saying <code>{{ offline_words }}</code>, which
+      works the same way if you'd rather type it directly. There's no time limit &mdash; you stay
+      "open for business" until every listing sells out (at which point you're logged out automatically)
+      or the server restarts, which always logs out anyone shopping offline.{% endblocktrans %}
+    </p>
+
+    <h4 class="section__title">{% trans "Fee" %}</h4>
+    <p class="muted systems-intro">
+      {% blocktrans %}Your shop panel shows a listing fee, currently set to <b>{{ fee_percent }}%</b>.{% endblocktrans %}
+    </p>
+  </section>
+</main>
+{% endblock %}

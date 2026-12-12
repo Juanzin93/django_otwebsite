@@ -1,0 +1,34 @@
+{% extends "pages/index.html" %}
+{% block title %}Welcome{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">WELCOME TO BESTSERVER RETRO</h3>
+
+    <p>Your account is ready{% if account.name %} and <b>{{ account.name }}</b> is waiting for you{% endif %}.</p>
+
+    <div class="newacc">
+      <span>Your account number</span>
+      <b>{{ account.number }}</b>
+      <span class="muted">Write it down: you log in to the game with this number and your password.</span>
+    </div>
+
+    <ol class="newacc__steps">
+      <li><a href="{% url 'download' %}">Download the client</a> and start it (it updates itself).</li>
+      <li>Type your account number and password, then pick your character.</li>
+    </ol>
+
+    <div class="login__actions">
+      <a class="btn btn--gold" href="{% url 'download' %}">Download the client</a>
+      <a class="btn btn--blue" href="{% url 'account_manage' %}">My account</a>
+    </div>
+  </section>
+</main>
+<style>
+  .newacc { display:flex; flex-direction:column; align-items:center; gap:4px; margin:14px 0; padding:14px;
+            border:2px dashed rgba(160,120,40,.6); border-radius:8px; text-align:center; }
+  .newacc b { font-size:2.2em; letter-spacing:.08em; }
+  .newacc__steps { margin:8px 0 14px 20px; }
+</style>
+{% endblock %}

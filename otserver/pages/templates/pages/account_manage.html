@@ -33,6 +33,10 @@
   <section class="panel panel--parchment">
   <h3 class="panel__title">CHARACTERS</h3>
 
+  <div style="margin-bottom:12px;">
+    <a class="btn btn--blue" href="{% url 'account_character_create' %}">+ Create Character</a>
+  </div>
+
   {% if characters %}
     <div class="charcards">
       {% for c in characters %}
@@ -75,12 +79,38 @@
   {% else %}
     <p class="muted">No characters linked to this account yet.</p>
   {% endif %}
-  <br>
-  <div style="margin-bottom:12px;">
-    <a class="btn btn--gold" href="{% url 'account_character_create' %}">+ New Character</a>
-  </div>
 </section>
 
+
+  {% if invite %}
+  <section class="panel">
+    <h3 class="panel__title">INVITE FRIENDS</h3>
+    <p>Send your link to friends. When one of them reaches <b>level {{ invite.level }}</b>, you get
+      <b>{{ invite.coins }} coins</b>{% if invite.friend_coins %} and they get <b>{{ invite.friend_coins }}</b>{% endif %}.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <input class="input" id="invite-url" type="text" readonly value="{{ invite.url }}" style="flex:1; min-width:220px;">
+      <button class="btn btn--blue" type="button"
+              onclick="navigator.clipboard.writeText(document.getElementById('invite-url').value); this.textContent='Copied';">Copy</button>
+      <a class="btn btn--gold" target="_blank" rel="noopener"
+         href="https://wa.me/?text={{ 'Come play Bestserver Retro with me (classic Tibia 7.4): '|urlencode }}{{ invite.url|urlencode }}">WhatsApp</a>
+    </div>
+    <p class="muted" style="margin-top:8px;">Invited: {{ invite.invited }} · Rewarded: {{ invite.rewarded }}.
+      Accounts made from your own connection don't count.</p>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <h3 class="panel__title">TRADE</h3>
+    <p>Buy and sell characters on the Char Bazaar with coins.</p>
+    <a class="btn btn--blue" href="{% url 'bazaar_sell' %}">Sell a character</a>
+    <a class="btn btn--blue" href="{% url 'bazaar_list' %}">Char Bazaar</a>
+  </section>
+
+  <section class="panel">
+    <h3 class="panel__title">STREAM FOR PREMIUM</h3>
+    <p>Stream or post videos of Bestserver Retro on Twitch or YouTube and get free premium time.</p>
+    <a class="btn btn--blue" href="{% url 'streamer' %}">Register your channel</a>
+  </section>
 
   <section class="panel">
     <h3 class="panel__title">SESSIONS</h3>

@@ -1,51 +1,38 @@
+import os
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET
-from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
 from django.shortcuts import render, redirect
 from django.conf import settings
 from django.core.cache import cache
-from django.http import JsonResponse, Http404, HttpResponseBadRequest, HttpResponse
+from django.http import JsonResponse, Http404, HttpResponseBadRequest
 from django.utils.html import escape
 from django.urls import reverse
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
-from django.utils.safestring import mark_safe
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import F
 from django.utils.timezone import now
-from django.db import connections, transaction
-import time
-import hashlib
-import logging
-import json
-import requests
+from . import ot_worlds  # per-world highscores / online (website_worlds.py)
 
+import re
+import time
 from typing import Dict, List, Optional
-from .forms import EmailUpdateForm, SignUpForm, CreateCharacterForm, VOCATION_CHOICES
+from .forms import EmailUpdateForm, SignUpForm
 from .server_status import query_ot_status, query_ot_players
 from .db import DB
 from .items_service import SLOT_NAMES
 from urllib.parse import urlencode
-from .auth_backends import OT_PASSWORD_TYPE, OT_ACCOUNT_TABLE, OT_PASSWORD_COL, OT_EMAIL_COL, OT_BLOCKED_COL
-
-User = get_user_model()
-log = logging.getLogger(__name__)
 
 db = DB(retries=2)
 OT_DB_ALIAS = getattr(settings, "OT_DB_ALIAS", "retrowar")  # or "otserv" if you use a 2nd DB
-OT_BLOCKED_COL = None
-PLAYERS_TBL  = getattr(settings, "OT_PLAYERS_TABLE", "players")
-ACC_COL      = getattr(settings, "OT_PLAYERS_ACCOUNT_COL", "account_id")
-SIGNUP_CONFIRM_EMAIL = getattr(settings, "SIGNUP_CONFIRM_EMAIL", True)
-
 
 SKILL_COLUMNS = {
-    "level": "p.level",
+    "level": "p.experience",  # ranking shown as "Level" but sorted by real experience (avoids GM-set levels with 0 exp ranking above genuine players)
     "magic": "p.maglevel",
     "shielding": "p.skill_shielding",
     "distance": "p.skill_dist",
@@ -100,10 +87,12 @@ def account_manage(request):
                 FROM accounts
                 WHERE id = %s
         """, [acc_id])
+    from .views_register import invite_box
     return render(request, "pages/account_manage.html", {
         "email_form": email_form,
         "characters": characters,
         "acc_coins": coins[0]["coins"] if coins else 0,
+        "invite": invite_box(request, acc_id, characters) if acc_id else None,
     })
 
 def home(request):
@@ -113,7 +102,7 @@ def news(request):
     return render(request, "pages/news.html", {})
 
 def gallery(request):
-    yt_ids = []#["78n9H3Pxt8s", "-4n3egV13GE"]
+    yt_ids = ["78n9H3Pxt8s", "-4n3egV13GE"]
     return render(request, "pages/gallery.html", {"yt_ids": yt_ids})
 
 def signup(request):
@@ -135,45 +124,31 @@ def highscores(request):
     # filters
     selected_skill = (request.GET.get("skill") or "level").lower()
     if selected_skill not in SKILLS:
-        selected_skill = "experience"
+        selected_skill = "level"
 
     selected_vocation = (request.GET.get("vocation") or "all").lower()
     if selected_vocation not in VOCATIONS:
         selected_vocation = "all"
 
-    # NEW: world filter
-    world_param = request.GET.get("world")  # e.g. "2" or "all"
-    selected_world_id = None
-    if world_param and world_param.lower() != "all":
-        try:
-            selected_world_id = int(world_param)
-        except ValueError:
-            selected_world_id = None
-
-    # load worlds for sidebar
-    worlds = db.run("select", "SELECT id, name FROM worlds ORDER BY id", {}) or []
-
-    # --- base query (now with WHERE that we build up) ---
+    # base query
     base_sql = """
         SELECT p.*, a.country
           FROM players p
      LEFT JOIN accounts a ON a.id = p.account_id
-        WHERE p.deletion = 0
     """
 
-    params = []
-
-    # vocation filter
+    # each world has its own highscores (?world=, default BestServerRetro); Lucera's AI characters are left out
+    selected_world = ot_worlds.world_from(request)
+    params = [selected_world]
+    # characters on admin accounts (game master and above) are not ranked
+    conditions = ["COALESCE(a.type, 1) < 4", "p.world_id = %s", ot_worlds.NOT_AI_SQL]
     if VOC_GROUPS[selected_vocation]:
-        ids = VOC_GROUPS[selected_vocation]  # e.g. [1,2] for mages, etc.
+        ids = VOC_GROUPS[selected_vocation]
+        # turn IN list into placeholders
         ph = ", ".join(["%s"] * len(ids))
-        base_sql += f" AND p.vocation IN ({ph})"
+        conditions.append(f"p.vocation IN ({ph})")
         params.extend(ids)
-
-    # NEW: world filter
-    if selected_world_id is not None:
-        base_sql += " AND p.world_id = %s"
-        params.append(selected_world_id)
+    base_sql += " WHERE " + " AND ".join(conditions)
 
     # order
     order_by = f"{SKILL_COLUMNS[selected_skill]} DESC, p.name ASC"
@@ -193,18 +168,10 @@ def highscores(request):
     end = min(meta["total_pages"], meta["page"] + window)
     page_range = range(start, end + 1)
 
-    # build querystring minus page
+    # build querystring minus page (so your pager links can append &page=)
     q = request.GET.copy()
     q.pop("page", None)
     querystring = q.urlencode()
-
-    # helpful label for template title
-    current_world_label = "All Worlds"
-    if selected_world_id is not None:
-        for w in worlds:
-            if int(w["id"]) == selected_world_id:
-                current_world_label = w["name"]
-                break
 
     return render(request, "pages/highscores.html", {
         "players": rows,
@@ -223,31 +190,31 @@ def highscores(request):
         "vocations": VOCATIONS,
         "selected_skill": selected_skill,
         "selected_vocation": selected_vocation,
-
-        # NEW for worlds
-        "worlds": worlds,                         # list of {"id":..,"name":..}
-        "selected_world_id": selected_world_id,   # int or None (= all)
-        "current_world_label": current_world_label,
+        "worlds": ot_worlds.worlds(),
+        "selected_world": selected_world,
+        "world_name": ot_worlds.world(selected_world)["name"],
     })
+
 
 @require_GET
 def server_status(request):
     host = settings.OT_STATUS_HOST
-    port = int(settings.OT_STATUS_PORT)
+    world_id = ot_worlds.world_from(request)  # each world answers on its own status port
+    port = int(ot_worlds.status_port(world_id))
     timeout = float(getattr(settings, "OT_STATUS_TIMEOUT", 3.0))
     min_interval = int(getattr(settings, "OT_STATUS_MIN_INTERVAL", 15))  # seconds
     retries = int(getattr(settings, "OT_STATUS_RETRIES", 1))
     backoff = float(getattr(settings, "OT_STATUS_RETRY_DELAY", 1.0))
 
     now = time.time()
-    last_ts = cache.get("ot_status_last_ts", 0.0)
-    cached = cache.get("ot_status_json")
+    last_ts = cache.get(f"ot_status_last_ts_{world_id}", 0.0)
+    cached = cache.get(f"ot_status_json_{world_id}")
 
     if cached and (now - last_ts) < min_interval:
         return JsonResponse(cached)
 
     # single-flight guard (5s)
-    if not cache.add("ot_status_lock", "1", timeout=5):
+    if not cache.add(f"ot_status_lock_{world_id}", "1", timeout=5):
         # someone else is querying, serve whatever we have
         if cached:
             return JsonResponse(cached)
@@ -257,11 +224,11 @@ def server_status(request):
             data = query_ot_status(host, port, timeout=timeout, retries=retries, backoff=backoff)
         except Exception as e:
             data = {"online": False, "error": str(e)}
-        cache.set("ot_status_json", data, 120)
-        cache.set("ot_status_last_ts", time.time(), 120)
+        cache.set(f"ot_status_json_{world_id}", data, 120)
+        cache.set(f"ot_status_last_ts_{world_id}", time.time(), 120)
         return JsonResponse(data)
     finally:
-        cache.delete("ot_status_lock")
+        cache.delete(f"ot_status_lock_{world_id}")
 
 
 
@@ -294,49 +261,17 @@ def server_info(request):
     })
 
 
-
 def server_players(request):
-    # 1) Pick world (default = first world)
-    worlds = db.run("select", "SELECT id, name, ip, port"
-                             + (", status_port" if db._has_column("worlds", "status_port") else "")
-                             + " FROM worlds ORDER BY id", {}) or []
-    if worlds:
-        world_param = request.GET.get("world")
-        try:
-            selected_world_id = int(world_param) if world_param else int(worlds[0]["id"])
-        except (TypeError, ValueError):
-            selected_world_id = int(worlds[0]["id"])
-
-        # find world row (fallback to first)
-        w = next((w for w in worlds if int(w["id"]) == selected_world_id), worlds[0])
-        host = w.get("ip") or settings.OT_STATUS_HOST
-        # prefer an explicit status_port column; else try 'port'; else settings
-        status_port = (
-            w.get("status_port")
-            or w.get("port")
-            or getattr(settings, "OT_STATUS_PORT", 7171)
-        )
-        selected_world_meta = {"id": int(w["id"]), "name": w.get("name")}
-    else:
-        # no worlds table/rows → legacy single-world
-        host = settings.OT_STATUS_HOST
-        status_port = settings.OT_STATUS_PORT
-        selected_world_id = None
-        selected_world_meta = None
-
-    print(status_port)
-    # 2) Query live players for that world
     data = query_ot_players(
-        host,
-        int(status_port),
+        settings.OT_STATUS_HOST,
+        ot_worlds.status_port(ot_worlds.world_from(request)),  # ?world=
         getattr(settings, "OT_STATUS_TIMEOUT", 5.0),
         retries=1, backoff=1.0,
-    ) or {"online": False, "list": []}
-
-    # 3) Enrich with DB (outfit, country, etc.)
+    )
+    
     names = [p.get("name") for p in data.get("list", []) if p.get("name")]
     if names:
-        # Dedup while preserving order
+        # Dedup
         uniq = list({n: None for n in names}.keys())
 
         # Detect FK to accounts (account_id vs accountid)
@@ -349,6 +284,7 @@ def server_players(request):
             alias = alias or col
             return (f"{tbl}.{col} AS {alias}") if db._has_column("players", col) else (f"0 AS {alias}")
 
+        # Build SELECT pieces (fallback to 0 if column missing)
         sel_looktype   = col_or_zero("p", "looktype")
         sel_lookaddons = col_or_zero("p", "lookaddons")
         sel_lookhead   = col_or_zero("p", "lookhead")
@@ -356,7 +292,7 @@ def server_players(request):
         sel_looklegs   = col_or_zero("p", "looklegs")
         sel_lookfeet   = col_or_zero("p", "lookfeet")
 
-        # Mount column varies or may be absent; try common aliases
+        # Mount column varies or is absent; try common aliases
         if db._has_column("players", "lookmount"):
             sel_lookmount = "p.lookmount AS lookmount"
         elif db._has_column("players", "mount"):
@@ -365,9 +301,6 @@ def server_players(request):
             sel_lookmount = "p.lookmountid AS lookmount"
         else:
             sel_lookmount = "0 AS lookmount"
-
-        # If schema supports multi-world, include it in WHERE
-        has_world = db._has_column("players", "world_id")
 
         def chunks(seq, n=500):
             for i in range(0, len(seq), n):
@@ -392,13 +325,7 @@ def server_players(request):
                 LEFT JOIN accounts a ON a.id = p.{acc_fk}
                 WHERE p.name IN ({placeholders})
             """
-            params = list(batch)
-            # add world filter if available/selected
-            if has_world and selected_world_id is not None:
-                sql += " AND p.world_id = %s"
-                params.append(int(selected_world_id))
-
-            rows.extend(db.run("select", sql, params) or [])
+            rows.extend(db.run("select", sql, batch) or [])
 
         by_name = {r["name"]: r for r in rows}
 
@@ -419,103 +346,17 @@ def server_players(request):
                 })
             enriched.append(p)
         data["list"] = enriched
-
-    # 4) Attach world meta so the frontend can display it if desired
-    if selected_world_meta:
-        data["world"] = selected_world_meta
-
     return JsonResponse(data)
 
-def fetch_discord_online():
-    url = f"https://discord.com/api/guilds/963169032138280970/widget.json"
-    r = requests.get(url, timeout=5)
-    r.raise_for_status()
-    data = r.json()
-    return int(data.get("presence_count", 0))
-
-
-def json_clean(data: dict, status=200):
-    # Serialize compact, no spaces, no newline
-    payload = json.dumps(data, separators=(",", ":"))
-    return HttpResponse(payload, status=status, content_type="application/json")
-
-
-def raw_json_response(data: dict, status=200):
-    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
-    response = HttpResponse(payload, status=status, content_type="application/json; charset=utf-8")
-    response["Content-Length"] = str(len(payload))
-    response["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response["Pragma"] = "no-cache"
-    response["Expires"] = "0"
-    response["Content-Encoding"] = "identity"  # disable gzip/deflate
-    return response
-
-@csrf_exempt
-def client_status(request):
-    try:
-        body = json.loads(request.body.decode("utf-8") or "{}")
-    except Exception:
-        return raw_json_response({"errorMessage": "Invalid JSON body", "errorCode": 400}, 400)
-
-    req_type = (body.get("type") or "").lower()
-
-    online_data = query_ot_players(
-        settings.OT_STATUS_HOST,
-        int(settings.OT_STATUS_PORT),
-        getattr(settings, "OT_STATUS_TIMEOUT", 5.0),
-        retries=1, backoff=1.0,
-    ) or {"online": False, "list": []}
-
-    playersonline = len(online_data.get("list", [])) if online_data.get("online") else 0
-    if req_type == "cacheinfo":
-        data = {
-            "playersonline": playersonline,
-            "discord_online": fetch_discord_online(),
-            "gamingyoutubestreams": 0,
-            "gamingyoutubeviewer": 0,
-            "youtube_link": "",
-            "discord_link": "https://discord.gg/BfBhFhek6e",
-        }
-        payload = json.dumps(data, separators=(",", ":"))
-        response = HttpResponse(payload, content_type="application/json; charset=utf-8")
-        response["Content-Length"] = str(len(payload))
-        response["Transfer-Encoding"] = "identity"
-        response["Content-Encoding"] = "identity"
-        response["Connection"] = "close"
-        return response
-
-    elif req_type == "eventschedule":
-        return raw_json_response({
-            "lastupdatetimestamp": int(time.time()),
-            "eventlist": []
-        })
-
-    elif req_type == "showoff":
-        return raw_json_response({
-            "news": [], "highscores": [], "screenshots": []
-        })
-
-    elif req_type == "boostedcreature":
-        return raw_json_response({
-            "creature": {"name": "", "loot_bonus": 0, "xp_bonus": 0},
-            "boss": {"name": "", "loot_bonus": 0, "xp_bonus": 0}
-        })
-
-    return raw_json_response({"errorMessage": f"Unknown type '{req_type}'", "errorCode": 422}, 422)
-
 def online_list(request):
-    worlds = db.run("select", "SELECT id, name FROM worlds ORDER BY id", {}) or []
-    world_param = request.GET.get("world")
-    try:
-        selected_world_id = int(world_param) if world_param else (int(worlds[0]["id"]) if worlds else None)
-    except (TypeError, ValueError):
-        selected_world_id = int(worlds[0]["id"]) if worlds else None
-
+    # one tab per world; the page's script asks server_players?world= for the list
+    selected_world = ot_worlds.world_from(request)
     return render(request, "pages/online.html", {
-        "worlds": worlds,
-        "selected_world_id": selected_world_id,
+        "worlds": ot_worlds.worlds(),
+        "selected_world": selected_world,
+        "world_name": ot_worlds.world(selected_world)["name"],
     })
-    
+
 def search_character(request):
     q = (request.GET.get("q") or "").strip()
     matches = []
@@ -944,6 +785,93 @@ def account_character_edit(request, pid: int):
     }
     return render(request, "pages/character_edit.html", ctx)
 
+CHARACTER_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z '\-]{2,24}$")
+MAX_CHARACTERS_PER_ACCOUNT = 20
+
+LUCERA_WORLD_ID = 2  # the ranked war world (server/lucera in the bestserverretro repo)
+
+LUCERA_VOCATIONS = {"5": "Master Sorcerer", "6": "Elder Druid", "7": "Royal Paladin", "8": "Elite Knight"}
+
+def create_character(acc_id, name, sex_value, world_value="1", vocation_value="8"):
+    """Makes a level 1 character on the account. Returns an error text, or None when it was made.
+    (Used by the character page and by account creation.)"""
+    existing = db.run("scalar",
+                      "SELECT COUNT(*) FROM players WHERE account_id=%s AND deleted=0",
+                      [acc_id]) or 0
+    if existing >= MAX_CHARACTERS_PER_ACCOUNT:
+        return f"You've reached the maximum of {MAX_CHARACTERS_PER_ACCOUNT} characters for this account."
+    if not CHARACTER_NAME_RE.match(name):
+        return "Name must be 3–25 letters, spaces, apostrophes or hyphens, and start with a letter."
+    if db.run("scalar", "SELECT 1 FROM players WHERE name=%s", [name]):
+        return "That name is already taken."
+    sex = 1 if sex_value == "1" else 0
+    lucera = str(world_value) == str(LUCERA_WORLD_ID)
+    looktype = 128 if sex == 1 else 136
+    db.insert("players", {
+        "name": name,
+        "account_id": acc_id,
+        # Lucera: the vocation is the lobby default (it can be changed there before each match)
+        "vocation": (int(vocation_value) if str(vocation_value) in LUCERA_VOCATIONS else 8) if lucera else 0,
+        "health": 150,
+        "healthmax": 150,
+        "mana": 0,
+        "manamax": 0,
+        "cap": 400,
+        "soul": 100,
+        "town_id": 1 if lucera else 11,
+        "posx": 32369 if lucera else 32345,
+        "posy": 32241 if lucera else 32218,
+        "posz": 7,
+        "conditions": b"",
+        "comment": "",
+        "sex": sex,
+        "looktype": looktype,
+        "skill_fist": 10,
+        "skill_club": 10,
+        "skill_sword": 10,
+        "skill_axe": 10,
+        "skill_dist": 10,
+        "skill_shielding": 10,
+        "skill_fishing": 10,
+        "world_id": LUCERA_WORLD_ID if lucera else 1,
+        "created": int(time.time()),
+    })
+    return None
+
+
+@login_required
+def account_character_create(request):
+    acc_id = _get_acc_id_from_user(request.user)
+    if not acc_id:
+        raise Http404("No linked OT account.")
+
+    error = None
+    name_value = ""
+    sex_value = "1"
+    world_value = "1"
+    vocation_value = "8"
+
+    if request.method == "POST":
+        name_value = (request.POST.get("name") or "").strip()
+        sex_value = request.POST.get("sex") or "1"
+        world_value = request.POST.get("world") or "1"
+        vocation_value = request.POST.get("vocation") or "8"
+
+        error = create_character(acc_id, name_value, sex_value, world_value, vocation_value)
+        if not error:
+            messages.success(request, f"Character '{name_value}' created!")
+            return redirect("account_manage")
+
+    return render(request, "pages/character_create.html", {
+        "error": error,
+        "name_value": name_value,
+        "sex_value": sex_value,
+        "world_value": world_value,
+        "vocation_value": vocation_value,
+        "lucera_vocations": [("5", "Sorcerer"), ("6", "Druid"), ("7", "Paladin"), ("8", "Knight")],
+        "back_url": reverse("account_manage"),
+    })
+
 @login_required
 def account_character_delete(request, pid: int):
     acc_id = _get_acc_id_from_user(request.user)
@@ -972,137 +900,56 @@ def account_character_delete(request, pid: int):
     # If someone GETs this URL, just show a tiny confirm template
     return render(request, "pages/character_delete_confirm.html", {"char": row, "back_url": reverse("account_manage")})
 
-
-#MARK: Signup
-def _hash_password(plain: str, method: str) -> str:
-    b = (plain or "").encode("utf-8")
-    m = (method or "").lower()
-    if m == "plain":  return plain
-    if m == "sha1":   return hashlib.sha1(b).hexdigest()
-    if m == "md5":    return hashlib.md5(b).hexdigest()
-    if m == "sha256": return hashlib.sha256(b).hexdigest()
-    # fallback
-    return hashlib.sha1(b).hexdigest()
-
 def signup(request):
     if request.user.is_authenticated:
-        return redirect("account_manage")
-
-    # Your form must provide: account_id (IntegerField), email (optional), password1, password2
-    form = SignUpForm(request.POST or None)
+        return redirect("account_manage")  # or wherever you want
 
     if request.method == "POST":
-        if not form.is_valid():
-            return render(request, "pages/signup.html", {"form": form})
-
-        # Pull data
-        try:
-            account_id = int(form.cleaned_data["username"])
-        except Exception:
-            form.add_error("username", "Please enter a valid account number.")
-            return render(request, "pages/signup.html", {"form": form})
-
-        if account_id <= 0:
-            form.add_error("username", "Account number must be a positive integer.")
-            return render(request, "pages/signup.html", {"form": form})
-
-        email = form.cleaned_data.get("email") or ""
-        raw_password = form.cleaned_data["password1"]
-        hashed = _hash_password(raw_password, OT_PASSWORD_TYPE)
-
-        if OT_DB_ALIAS not in settings.DATABASES:
-            form.add_error(None, f"Server error: OT_DB_ALIAS '{OT_DB_ALIAS}' not configured.")
-            return render(request, "pages/signup.html", {"form": form})
-
-        # 1) Insert into OT using the exact id provided by the user
-        try:
-            with db.atomic():
-                # Ensure the id is free
-                exists = db.run(
-                    "scalar",
-                    f"SELECT 1 FROM {OT_ACCOUNT_TABLE} WHERE id=%s LIMIT 1",
-                    [account_id],
-                    
-                )
-                if exists:
-                    form.add_error("username", "That account number is already in use.")
-                    return render(request, "pages/signup.html", {"form": form})
-
-                # Build insert data
-                data = {"id": account_id, OT_PASSWORD_COL: hashed}
-                if OT_EMAIL_COL:
-                    data[OT_EMAIL_COL] = email
-
-                # Insert the account
-                db.insert(OT_ACCOUNT_TABLE, data)
-                db.grant_premium_days(account_id, settings.OT_SIGNUP_PREMIUM_DAYS)
-        except Exception:
-            log.exception("OT INSERT failed for id=%s", account_id)
-            form.add_error(None, "We couldn’t create your game account. Please try again.")
-            return render(request, "pages/signup.html", {"form": form})
-
-        # 2) Create matching Django user (username is the account number)
-        try:
+        form = SignUpForm(request.POST)
+        if form.is_valid():
+            # No password is collected: login always authenticates live against
+            # the OT account's real password (see auth_backends.OTAccountBackend).
             user = User.objects.create_user(
-                username=str(account_id),
-                email=email,
-                password=raw_password,
-                is_active=not SIGNUP_CONFIRM_EMAIL,
+                username=form.cleaned_data["username"],
+                email=form.cleaned_data["email"],
+                is_active=False,  # inactive until confirmed
             )
-        except Exception:
-            log.exception("Django user creation failed; cleaning OT id=%s", account_id)
-            try:
-                with transaction.atomic(using=OT_DB_ALIAS):
-                    with connections[OT_DB_ALIAS].cursor() as cur:
-                        cur.execute(f"DELETE FROM {OT_ACCOUNT_TABLE} WHERE id=%s", [account_id])
-            except Exception:
-                log.exception("Failed to rollback OT account id=%s", account_id)
-            form.add_error(None, "We couldn’t create your site account. Please try again.")
-            return render(request, "pages/signup.html", {"form": form})
-
-        # 3) Optional email confirmation
-        if not SIGNUP_CONFIRM_EMAIL:
-            messages.success(request, "Account created. You can log in now with your account number.")
-            return redirect("login")
-
-        try:
             uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
             token  = default_token_generator.make_token(user)
             confirm_url = request.build_absolute_uri(
                 reverse("signup_confirm", args=[uidb64, token])
             )
 
-            ctx = {"user": user, "confirm_url": confirm_url}
-            subject   = "Confirm your Retrowar account"
+            subject = "Confirm your Bestserverretro account"
+
+            ctx = {
+                "user": user,
+                "confirm_url": confirm_url,
+            }
+
             text_body = render_to_string("emails/signup_confirm.txt", ctx)
             html_body = render_to_string("emails/signup_confirm.html", ctx)
 
-            if user.email:
-                msg = EmailMultiAlternatives(
-                    subject=subject,
-                    body=text_body,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    to=[user.email],
-                    reply_to=[getattr(settings, "SUPPORT_EMAIL", settings.DEFAULT_FROM_EMAIL)],
-                )
-                msg.attach_alternative(html_body, "text/html")
-                msg.send(fail_silently=False)
-
-        except Exception:
-            log.exception("Signup email failed; cleaning both sides; id=%s", account_id)
-            user.delete()
+            msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+                reply_to=[getattr(settings, "SUPPORT_EMAIL", settings.DEFAULT_FROM_EMAIL)],
+            )
+            msg.attach_alternative(html_body, "text/html")
             try:
-                with transaction.atomic(using=OT_DB_ALIAS):
-                    with connections[OT_DB_ALIAS].cursor() as cur:
-                        cur.execute(f"DELETE FROM {OT_ACCOUNT_TABLE} WHERE id=%s", [account_id])
+                msg.send(fail_silently=False)
             except Exception:
-                log.exception("Failed to rollback OT account id=%s after email failure", account_id)
-            form.add_error(None, "We couldn’t send the confirmation email. Please try again.")
-            return render(request, "pages/signup.html", {"form": form})
+                # If email fails, delete user to avoid a dead account
+                user.delete()
+                messages.error(request, "We couldn’t send the email. Please try again.")
+                return render(request, "pages/signup.html", {"form": form})
 
-        return render(request, "pages/signup_check_email.html", {"email": user.email})
+            return render(request, "pages/signup_check_email.html", {"email": user.email})
+    else:
+        form = SignUpForm()
 
-    # GET
     return render(request, "pages/signup.html", {"form": form})
 
 def signup_confirm(request, uidb64, token):
@@ -1124,7 +971,7 @@ def signup_confirm(request, uidb64, token):
         return redirect("account_manage")
     else:
         messages.error(request, "This confirmation link is invalid or expired.")
-        return redirect("signup")
+        return redirect("signup_link")
     
 
 #MARK: Last Kills
@@ -1280,239 +1127,94 @@ def team(request):
 def commands(request):
     return render(request, "pages/commands.html", {})
 
-def bestiary(request):
-    return render(request, "pages/bestiary.html", {})
-
-def ability_orbs(request):
-    return render(request, "pages/ability_orbs.html", {})
-    
-def refine(request):
-    return render(request, "pages/refine.html", {})
-
 def rules(request):
     return render(request, "pages/rules.html", {"now": now()})
 
-#MARK: Create Character
-
-def _players_columns():
-    """Return set of column names present on the players table."""
-    with connections[OT_DB_ALIAS].cursor() as cur:
-        cur.execute(f"SHOW COLUMNS FROM {PLAYERS_TBL}")
-        return {row[0] for row in cur.fetchall()}
-
-@login_required
-def account_character_create(request):
-    # We stored this on login in your auth backend:
-    ot_account_id = request.user.username
-    if not ot_account_id:
-        messages.error(request, "Your OT account session is missing. Please log in again.")
-        return redirect("login")
-    war_choices_json = mark_safe(json.dumps([(v, name) for v, name in VOCATION_CHOICES if v != 0]))
-
-    world_pref = request.GET.get("world")
-    initial = {"world": world_pref} if world_pref else None
-    form = CreateCharacterForm(request.POST or None, initial=initial)
-    if request.method == "POST" and form.is_valid():
-        name     = form.cleaned_data["name"].strip()
-        vocation = form.cleaned_data["vocation"]
-        sex      = form.cleaned_data["sex"]
-        world_id = int(form.cleaned_data["world"])  # NEW
-
-        if settings.WAR_SERVER_ENABLED and world_id == 2:
-            town_id  = getattr(settings, "WAR_OT_DEFAULT_TOWN_ID", 1)
-        else:
-            town_id  = getattr(settings, "OT_DEFAULT_TOWN_ID", 1) #form.cleaned_data.get("town_id") or getattr(settings, "OT_DEFAULT_TOWN_ID", 1)
-
-        cols = _players_columns()
-
-        has_world = "world_id" in cols  # whether schema supports multi-world
-        # Uniqueness check (case-insensitive) using DB helper
-         # --- Uniqueness check (case-insensitive) ---
-        if has_world:
-            row = db.run(
-                "select_one",
-                f"SELECT 1 FROM {PLAYERS_TBL} "
-                "WHERE LOWER(name)=LOWER(:n) AND world_id=:w AND deletion=0 LIMIT 1",
-                {"n": name, "w": world_id},
-            )
-        else:
-            row = db.run(
-                "select_one",
-                f"SELECT 1 FROM {PLAYERS_TBL} "
-                "WHERE LOWER(name)=LOWER(:n) AND deletion=0 LIMIT 1",
-                {"n": name},
-            )
-        if row:
-            form.add_error("name", "That name is already taken on the selected world." if has_world else "That name is already taken.")
-            return render(request, "pages/account_character_create.html", {
-                "form": form,
-                "war_choices_json": war_choices_json,
-            })
+# --- Lucera, the ranked war world (world 2): season leaderboard -----------------------------------------------
+# Read from the tables the Lucera game server writes. Tiers mirror RankedConfig.rating.tiers in its config.lua.
+LUCERA_TIERS = [(0, "Recruit"), (900, "Squire"), (1000, "Guard"), (1100, "Veteran"), (1200, "Sergeant"),
+                (1300, "Captain"), (1400, "Commander"), (1500, "Warlord"), (1600, "Champion")]
+LUCERA_VOCATIONS = {5: "Master Sorcerer", 6: "Elder Druid", 7: "Royal Paladin", 8: "Elite Knight"}
+LUCERA_MODES = {"ffa": "Free for all", "squads": "Squads", "war": "War", "br1": "Battle royale solo",
+                "br2": "Battle royale duos", "br3": "Battle royale trios", "br4": "Battle royale quads",
+                "br5": "Battle royale fives"}
 
 
-        # Build a defaults map with sensible values, then only keep keys that exist in your schema
-        defaults = {
-            "name": name,
-            ACC_COL: ot_account_id,
-            "vocation": vocation,
-            "sex": sex,
-            "town_id": int(town_id),
-
-            # Common TFS columns (only included if they exist)
-            "level":            int(getattr(settings, "OT_START_LEVEL", 8)),
-            "experience":       0,
-            "health":           int(getattr(settings, "OT_START_HEALTH", 185)),
-            "healthmax":        int(getattr(settings, "OT_START_HEALTH", 185)),
-            "mana":             int(getattr(settings, "OT_START_MANA", 35)),
-            "manamax":          int(getattr(settings, "OT_START_MANA", 35)),
-            "maglevel":         int(getattr(settings, "OT_START_MAGLEVEL", 0)),
-            "cap":              int(getattr(settings, "OT_START_CAP", 470)),
-            "soul":             int(getattr(settings, "OT_START_SOUL", 100)),
-
-            # Position (0/0/0 lets town spawn handle it on some engines; otherwise set your temple coords)
-            "posx":             int(getattr(settings, "OT_START_POSX", 0)),
-            "posy":             int(getattr(settings, "OT_START_POSY", 0)),
-            "posz":             int(getattr(settings, "OT_START_POSZ", 0)),
-
-            # Look / outfit
-            "looktype":         int(getattr(settings, "OT_START_LOOKTYPE", 128)),
-            "lookhead":         int(getattr(settings, "OT_START_LOOKHEAD", 78)),
-            "lookbody":         int(getattr(settings, "OT_START_LOOKBODY", 88)),
-            "looklegs":         int(getattr(settings, "OT_START_LOOKLEGS", 58)),
-            "lookfeet":         int(getattr(settings, "OT_START_LOOKFEET", 0)),
-            "conditions":       b"",
-            "comment":          "",
-            # Optional often-present columns
-            "skull":            0,
-        }
-
-        war_server = {
-            "name": name,
-            ACC_COL: ot_account_id,
-            "vocation": vocation,
-            "sex": sex,
-            "town_id": int(town_id),
-
-            # Common TFS columns (only included if they exist)
-            "level":            int(getattr(settings, "WAR_OT_START_LEVEL", 8)),
-            "experience":       0,
-            "health":           int(getattr(settings, "WAR_OT_START_HEALTH", 185)),
-            "healthmax":        int(getattr(settings, "WAR_OT_START_HEALTH", 185)),
-            "mana":             int(getattr(settings, "WAR_OT_START_MANA", 35)),
-            "manamax":          int(getattr(settings, "WAR_OT_START_MANAMAX", 35)) if hasattr(settings, "WAR_OT_START_MANAMAX") else int(getattr(settings, "WAR_OT_START_MANA", 35)),
-            "maglevel":         int(getattr(settings, "WAR_OT_START_MAGLEVEL", 0)),
-            "cap":              int(getattr(settings, "WAR_OT_START_CAP", 470)),
-            "soul":             int(getattr(settings, "WAR_OT_START_SOUL", 100)),
-
-            # Position
-            "posx":             int(getattr(settings, "WAR_OT_START_POSX", 0)),
-            "posy":             int(getattr(settings, "WAR_OT_START_POSY", 0)),
-            "posz":             int(getattr(settings, "WAR_OT_START_POSZ", 0)),
-
-            # Look / outfit
-            "looktype":         int(getattr(settings, "WAR_OT_START_LOOKTYPE", 128)),
-            "lookhead":         int(getattr(settings, "WAR_OT_START_LOOKHEAD", 78)),
-            "lookbody":         int(getattr(settings, "WAR_OT_START_LOOKBODY", 88)),
-            "looklegs":         int(getattr(settings, "WAR_OT_START_LOOKLEGS", 58)),
-            "lookfeet":         int(getattr(settings, "WAR_OT_START_LOOKFEET", 0)),
-            "conditions":       b"",
-            "comment":          "",
-            # Optional often-present columns
-            "skull":            0,
-            "skill_axe":        10,
-            "skill_club":       10,
-            "skill_sword":      10,
-            "skill_dist":       10,
-            "skill_shielding":  10,
-        }
-
-        # If WAR server enabled, mutate war_server in-place based on vocation.
-        if settings.WAR_SERVER_ENABLED and world_id == 2:
-            # adjust mage/paladin/knight starting skills by vocation
-            v = war_server.get("vocation")
-            if v in (1, 2):
-                war_server["maglevel"] = int(getattr(settings, "WAR_OT_START_MAGE_MAGIC_SKILL", 0))
-
-                war_server["healthmax"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (5 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["health"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (5 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["mana"] = int(getattr(settings, "WAR_OT_START_MANA", 35)) + (30 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["manamax"] = int(getattr(settings, "WAR_OT_START_MANAMAX", 35)) + (30 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["cap"] = int(getattr(settings, "WAR_OT_START_CAP", 470)) + (10 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-
-            elif v == 3:
-                war_server["maglevel"] = int(getattr(settings, "WAR_OT_START_PALADIN_MAGIC_SKILL", 0))
-                war_server["skill_dist"] = int(getattr(settings, "WAR_OT_START_DISTANCE_SKILL", 0))
-                war_server["skill_shielding"] = int(getattr(settings, "WAR_OT_START_SHIELDING_SKILL", 0))
-
-                war_server["healthmax"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (10 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["health"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (10 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["mana"] = int(getattr(settings, "WAR_OT_START_MANA", 35)) + (15 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["manamax"] = int(getattr(settings, "WAR_OT_START_MANAMAX", 35)) + (15 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["cap"] = int(getattr(settings, "WAR_OT_START_CAP", 470)) + (20 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-            elif v == 4:
-                war_server["maglevel"] = int(getattr(settings, "WAR_OT_START_KNIGHT_MAGIC_SKILL", 0))
-                war_server["skill_axe"] = int(getattr(settings, "WAR_OT_START_AXE_SKILL", 0))
-                war_server["skill_club"] = int(getattr(settings, "WAR_OT_START_CLUB_SKILL", 0))
-                war_server["skill_sword"] = int(getattr(settings, "WAR_OT_START_SWORD_SKILL", 0))
-                war_server["skill_shielding"] = int(getattr(settings, "WAR_OT_START_SHIELDING_SKILL", 0))
-
-                war_server["healthmax"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (15 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["health"] = int(getattr(settings, "WAR_OT_START_HEALTH", 185)) + (15 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["mana"] = int(getattr(settings, "WAR_OT_START_MANA", 35)) + (5 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["manamax"] = int(getattr(settings, "WAR_OT_START_MANAMAX", 35)) + (5 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-                war_server["cap"] = int(getattr(settings, "WAR_OT_START_CAP", 470)) + (25 * (int(getattr(settings, "WAR_OT_START_LEVEL", 8)) - 1))
-
-            # pick only columns that exist in schema
-            data = {k: v for k, v in war_server.items() if k in cols}
-        else:
-            data = {k: v for k, v in defaults.items() if k in cols}
-
-        # NEW: stamp world_id if your schema supports it
-        if has_world:
-            data["world_id"] = world_id
+def _lucera_tier(rp, position):
+    if position and position <= 20 and rp >= 1600:
+        return "Legend"
+    index = 0
+    for i, (start, _name) in enumerate(LUCERA_TIERS):
+        if rp >= start:
+            index = i
+    start, name = LUCERA_TIERS[index]
+    following = LUCERA_TIERS[index + 1][0] if index + 1 < len(LUCERA_TIERS) else start + 300
+    step = min(3, (rp - start) * 3 // max(1, following - start) + 1)
+    return "%s %s" % (name, ["I", "II", "III"][max(1, step) - 1])
 
 
-        # Final safety: required minimum
-        for required in ("name", ACC_COL, "vocation", "sex", "town_id"):
-            if required not in data:
-                log.error("Missing required column on players table: %s", required)
-                messages.error(request, f"Server is missing required column '{required}' in '{PLAYERS_TBL}'.")
-                return render(request, "pages/account_character_create.html", {
-                    "form": form,
-                    "war_choices_json": war_choices_json,
-                })
-
-        # Check character limit for account using DB helper
-        #cnt = int(db.run("scalar", f"SELECT COUNT(*) FROM {PLAYERS_TBL} WHERE {ACC_COL} = :acc", {"acc": ot_account_id}) or 0)
-        cnt = int(db.run(
-            "scalar",
-            f"SELECT COUNT(*) FROM {PLAYERS_TBL} WHERE {ACC_COL}=:acc AND world_id=:w",
-            {"acc": ot_account_id, "w": world_id},
-        ) or 0)
-        if cnt >= 5:
-            form.add_error(None, "You reached the character limit on this account.")
-            return render(request, "pages/account_character_create.html", {
-                "form": form,
-                "war_choices_json": war_choices_json,
-            })
-
-        # Insert using DB helper inside atomic transaction
+def lucera_ranking(request):
+    import datetime as _dt
+    ctx = {"season": None, "rows": [], "matches": [], "page": 1, "pages": 1, "total": 0}
+    try:
+        season = db.run("select_one", "SELECT id, starts_at, ends_at FROM ranked_seasons ORDER BY id DESC LIMIT 1")
+    except Exception:
+        season = None  # Lucera has not created its tables yet
+    if season:
         try:
-            with db.atomic():
-                # Use db.insert which builds the SQL and arguments safely
-                db.insert(PLAYERS_TBL, data)
-        except Exception:
-            log.exception("Failed to insert character '%s' for account %s", name, ot_account_id)
-            messages.error(request, "Couldn’t create your character. Please try again.")
-            return render(request, "pages/account_character_create.html", {
-                "form": form,
-                "war_choices_json": war_choices_json,
-            })
+            page = max(1, int(request.GET.get("page", 1) or 1))
+        except ValueError:
+            page = 1
+        per = 25
+        total = db.run("scalar", "SELECT COUNT(*) FROM ranked_profiles WHERE season = %s AND matches > 0", [season["id"]]) or 0
+        pages = max(1, -(-int(total) // per))
+        page = min(page, pages)
+        rows = db.run("select", """
+            SELECT p.name, r.rp, r.peak_rp, r.matches, r.wins, r.kills, r.deaths, r.assists, r.vocation
+              FROM ranked_profiles r JOIN players p ON p.id = r.player_id
+             WHERE r.season = %s AND r.matches > 0
+             ORDER BY r.rp DESC, r.player_id ASC LIMIT %s OFFSET %s""", [season["id"], per, (page - 1) * per])
+        for i, r in enumerate(rows):
+            r["pos"] = (page - 1) * per + i + 1
+            r["tier"] = _lucera_tier(int(r["rp"]), r["pos"])
+            r["voc"] = LUCERA_VOCATIONS.get(int(r["vocation"]), "")
+            r["winrate"] = round(100 * r["wins"] / r["matches"]) if r["matches"] else 0
+        matches = db.run("select", """
+            SELECT m.id, m.mode, m.arena, m.players, m.ended_at, m.ranked, p.name AS winner
+              FROM ranked_matches m LEFT JOIN players p ON p.id = m.winner_id
+             WHERE m.season = %s AND LEFT(m.mode, 4) <> 'bot_' ORDER BY m.id DESC LIMIT 10""", [season["id"]])
+        for m in matches:
+            m["mode_name"] = LUCERA_MODES.get(m["mode"], m["mode"])
+            m["ended"] = _dt.datetime.fromtimestamp(int(m["ended_at"]))
+        ctx.update(season=season, rows=rows, matches=matches, page=page, pages=pages, total=total,
+                   has_prev=page > 1, has_next=page < pages,
+                   ends=_dt.datetime.fromtimestamp(int(season["ends_at"])),
+                   days_left=max(0, (int(season["ends_at"]) - int(time.time())) // 86400))
+    try:
+        rewards = db.run("select", """
+            SELECT r.season, r.position, r.tier, r.rp, p.name FROM ranked_rewards r JOIN players p ON p.id = r.player_id
+             WHERE r.position <= 10 ORDER BY r.season DESC, r.position ASC""")
+    except Exception:
+        rewards = []
+    hall = {}
+    for r in rewards:
+        hall.setdefault(r["season"], []).append(r)
+    ctx["hall"] = [{"season": s, "rows": hall[s]} for s in sorted(hall, reverse=True)]
+    return render(request, "pages/lucera.html", ctx)
 
-        messages.success(request, f"Character '{name}' created!")
-        return redirect("account_manage")
 
-    return render(request, "pages/account_character_create.html", {
-        "form": form,
-        "war_choices_json": war_choices_json,
-    })
+# --- Lucera match replays: /replays/<token>.cam (written by server/lucera/replays_cut.py; the client's MATCHES tab
+# downloads them; the 32-character token is the only key) ---------------------------------------------------------
+LUCERA_REPLAYS_DIR = "/var/www/html/replays"
+
+
+def lucera_replay(request, token):
+    import re as _re
+    from django.http import FileResponse, Http404 as _Http404
+    if not _re.fullmatch(r"[0-9a-f]{32}", token or ""):
+        raise _Http404("No such replay.")
+    path = os.path.join(LUCERA_REPLAYS_DIR, token + ".cam")
+    if not os.path.isfile(path):
+        raise _Http404("No such replay.")
+    return FileResponse(open(path, "rb"), content_type="application/octet-stream", as_attachment=True,
+                        filename="lucera_replay.cam")

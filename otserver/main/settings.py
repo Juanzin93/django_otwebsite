@@ -21,17 +21,34 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-wju_hw5c8h#=fj6l!ywm0kzrbx$@=vr#_)5h8&m-4qcf$1m0^a'
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 DATABASE_ROUTERS = ["pages.dbrouters.OTServRouter"]
-ALLOWED_HOSTS = ["127.0.0.1", "retrowarot.com", "www.retrowarot.com"]
-CSRF_TRUSTED_ORIGINS = ["https://retrowarot.com", "https://www.retrowarot.com"]
-SECURE_SSL_REDIRECT = False  # we’ll enable later
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "retrowarot.com", "www.retrowarot.com", "bestserverretro.servegame.com",
+                 "bestserverots.com", "www.bestserverots.com", "retro.bestserverots.com",
+                 "updates.bestserverots.com"]  # (DNS only, not proxied: the client updater and launcher)
 
-BAZAAR_FEE_BPS = 100                # 1% fee
+# while serving HTTP-only:
+SECURE_SSL_REDIRECT = False
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+
+# if you added this before, keep it HTTP (not https)
+CSRF_TRUSTED_ORIGINS = [
+    "http://retrowarot.com",
+    "http://www.retrowarot.com",
+    "http://bestserverretro.servegame.com",
+    "https://bestserverretro.servegame.com",
+    # (the new domains, behind Cloudflare: visitors come in over https)
+    "https://bestserverots.com",
+    "https://www.bestserverots.com",
+    "https://retro.bestserverots.com",
+    "http://bestserverots.com",
+    "http://retro.bestserverots.com",
+]
+
+
+BAZAAR_FEE_BPS = 1000               # 10% fee (overridden below)
 BAZAAR_FEE_ACCOUNT_ID = 1           # treasury OT account_id to receive fees
 
 
@@ -45,12 +62,13 @@ env = environ.Env(
     POWERGAMERS_SHOWBOX_ENABLED=(bool, True),
     ONLINERANKING_SHOWBOX_ENABLED=(bool, True),
     DISCORDWIDGET_ENABLED=(bool, True),
-    WAR_SERVER_ENABLED=(bool, True),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = env("SECRET_KEY")
+
 SHOP_ENABLED = env.bool("SHOP_ENABLED")
-WAR_SERVER_ENABLED = env.bool("WAR_SERVER_ENABLED")
 QUICKLOGIN_SHOWBOX_ENABLED = env.bool("QUICKLOGIN_SHOWBOX_ENABLED", default=True)
 GALLERY_SHOWBOX_ENABLED = env.bool("GALLERY_SHOWBOX_ENABLED")
 SERVERINFO_SHOWBOX_ENABLED = env.bool("SERVERINFO_SHOWBOX_ENABLED")
@@ -58,7 +76,96 @@ CHARMARKET_SHOWBOX_ENABLED = env.bool("CHARMARKET_SHOWBOX_ENABLED")
 POWERGAMERS_SHOWBOX_ENABLED = env.bool("POWERGAMERS_SHOWBOX_ENABLED")
 ONLINERANKING_SHOWBOX_ENABLED = env.bool("ONLINERANKING_SHOWBOX_ENABLED")
 DISCORDWIDGET_ENABLED = env.bool("DISCORDWIDGET_ENABLED")
-OT_DB_ALIAS = env("DB_NAME")
+# Discord box in the right-side menu: the invite link for the "Join" button,
+# and optionally the server ID (Server Settings > Widget) to show who is online.
+DISCORD_INVITE_URL = env("DISCORD_INVITE_URL", default="")
+DISCORD_SERVER_ID = env("DISCORD_SERVER_ID", default="")
+
+# Our pages elsewhere. The game client's buttons and the website open /go/<name>/, which
+# sends the visitor here; an empty one goes to the home page instead.
+SOCIAL_LINKS = {
+    "discord": DISCORD_INVITE_URL,
+    "facebook": env("FACEBOOK_URL", default=""),
+    "instagram": env("INSTAGRAM_URL", default=""),
+    "whatsapp": env("WHATSAPP_URL", default=""),
+}
+
+# Invite a friend (pages/views_register.py, manage.py referral_rewards): when a player who
+# signed up through someone's invite link gets a character to REFERRAL_LEVEL, the inviter
+# gets REFERRAL_COINS and the new player REFERRAL_FRIEND_COINS (100 coins = about $5).
+# At most REFERRAL_MAX_PER_MONTH paid invites per inviter in 30 days (0 = no limit); none from the same IP.
+REFERRAL_LEVEL = env.int("REFERRAL_LEVEL", default=20)
+REFERRAL_COINS = env.int("REFERRAL_COINS", default=50)
+REFERRAL_FRIEND_COINS = env.int("REFERRAL_FRIEND_COINS", default=25)
+REFERRAL_MAX_PER_MONTH = env.int("REFERRAL_MAX_PER_MONTH", default=10)  # 0 = no limit; accounts with a linked Twitch have none
+# Stream for premium (pages/streamers.py, manage.py streamer_rewards). Tiers are "goal:days":
+# Twitch goals are viewers at the same time, YouTube goals are views. Per account in 30 days: at
+# most STREAMER_MAX_REWARDS_30D paid streams and STREAMER_MAX_DAYS_30D days. A platform is off
+# until its API keys are set. TWITCH_REDIRECT_URI must be listed in the Twitch app's OAuth Redirect URLs.
+TWITCH_CLIENT_ID = env("TWITCH_CLIENT_ID", default="")
+TWITCH_CLIENT_SECRET = env("TWITCH_CLIENT_SECRET", default="")
+TWITCH_REDIRECT_URI = env("TWITCH_REDIRECT_URI", default="https://bestserverots.com/account/streamer/twitch/callback/")
+YOUTUBE_API_KEY = env("YOUTUBE_API_KEY", default="")
+STREAMER_YOUTUBE_ENABLED = env.bool("STREAMER_YOUTUBE_ENABLED", default=False)  # off for now: Twitch only
+STREAMER_KEYWORDS = env.list("STREAMER_KEYWORDS", default=["Bestserver Retro", "bestserverots"])
+STREAMER_TWITCH_TIERS = env.list("STREAMER_TWITCH_TIERS", default=["10:7", "100:30"])
+STREAMER_YOUTUBE_TIERS = env.list("STREAMER_YOUTUBE_TIERS", default=["100:7"])
+STREAMER_TWITCH_MIN_MINUTES = env.int("STREAMER_TWITCH_MIN_MINUTES", default=30)
+STREAMER_YOUTUBE_WINDOW_DAYS = env.int("STREAMER_YOUTUBE_WINDOW_DAYS", default=14)
+STREAMER_MAX_REWARDS_30D = env.int("STREAMER_MAX_REWARDS_30D", default=4)
+STREAMER_MAX_DAYS_30D = env.int("STREAMER_MAX_DAYS_30D", default=30)
+# Bazaar (pages/views_bazaar.py): coin auctions, BAZAAR_FEE_BPS (1000 = 10%) to BAZAAR_FEE_ACCOUNT_ID.
+BAZAAR_FEE_BPS = env.int("BAZAAR_FEE_BPS", default=1000)
+BAZAAR_FEE_ACCOUNT_ID = env.int("BAZAAR_FEE_ACCOUNT_ID", default=5907283)
+# Characters sold for reais through Mercado Pago (pages/views_market.py). Off until the
+# marketplace application's client id/secret are set; its redirect URL must be MP_MARKETPLACE_REDIRECT_URI.
+MP_MARKETPLACE_CLIENT_ID = env("MP_MARKETPLACE_CLIENT_ID", default="")
+MP_MARKETPLACE_CLIENT_SECRET = env("MP_MARKETPLACE_CLIENT_SECRET", default="")
+MP_MARKETPLACE_REDIRECT_URI = env("MP_MARKETPLACE_REDIRECT_URI", default="https://bestserverots.com/bazaar/mercadopago/callback/")
+MP_BAZAAR_WEBHOOK_URL = env("MP_BAZAAR_WEBHOOK_URL", default="https://bestserverots.com/bazaar/mercadopago/webhook/")
+MP_BAZAAR_FEE_PERCENT = env.float("MP_BAZAAR_FEE_PERCENT", default=10.0)
+MP_BAZAAR_MIN_FEE_BRL = env.float("MP_BAZAAR_MIN_FEE_BRL", default=1.0)
+MP_BAZAAR_MIN_PRICE_BRL = env.float("MP_BAZAAR_MIN_PRICE_BRL", default=10.0)
+MP_BAZAAR_RESERVE_MINUTES = env.int("MP_BAZAAR_RESERVE_MINUTES", default=30)
+# Coins cashed out as crypto, paid by staff (pages/views_cashout.py).
+CASHOUT_ENABLED = env.bool("CASHOUT_ENABLED", default=False)
+# Crypto Char Bazaar (pages/crypto.py): USDC/USDT on Polygon, the buyer pays the seller through the hot wallet.
+CRYPTO_WALLET_ADDRESS = env("CRYPTO_WALLET_ADDRESS", default="")
+CRYPTO_KEY_FILE = env("CRYPTO_KEY_FILE", default="/etc/bestserverretro/hotwallet.key")  # root only
+CRYPTO_OWNER_ADDRESS = env("CRYPTO_OWNER_ADDRESS", default="")  # where the fees go; empty = they stay in the wallet
+CRYPTO_RPC_URLS = env.list("CRYPTO_RPC_URLS", default=["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"])
+CRYPTO_FEE_PERCENT = env.float("CRYPTO_FEE_PERCENT", default=10.0)
+CRYPTO_MIN_FEE_USD = env.float("CRYPTO_MIN_FEE_USD", default=1.0)
+CRYPTO_MIN_PRICE_USD = env.float("CRYPTO_MIN_PRICE_USD", default=5.0)
+CRYPTO_RESERVE_MINUTES = env.int("CRYPTO_RESERVE_MINUTES", default=30)
+CRYPTO_MAX_PAYOUT_USD = env.float("CRYPTO_MAX_PAYOUT_USD", default=1000.0)  # bigger ones wait for staff
+CRYPTO_DAILY_PAYOUT_USD = env.float("CRYPTO_DAILY_PAYOUT_USD", default=3000.0)
+CRYPTO_SWEEP_ABOVE_USD = env.float("CRYPTO_SWEEP_ABOVE_USD", default=100.0)
+CRYPTO_KEEP_USD = env.float("CRYPTO_KEEP_USD", default=20.0)
+CRYPTO_MIN_POL = env.float("CRYPTO_MIN_POL", default=2.0)
+# Direct payments between players (pages/views_p2p.py): our fee is paid in coins, held when listing.
+P2P_ENABLED = env.bool("P2P_ENABLED", default=False)  # Char Bazaar is coins only since 2026-11-26
+P2P_FEE_PERCENT = env.float("P2P_FEE_PERCENT", default=10.0)
+P2P_MIN_FEE_COINS = env.int("P2P_MIN_FEE_COINS", default=20)
+P2P_COIN_VALUE_USD = env.float("P2P_COIN_VALUE_USD", default=0.05)  # 100 coins = $4.99
+P2P_COIN_VALUE_BRL = env.float("P2P_COIN_VALUE_BRL", default=0.20)  # 100 coins = R$19.90
+P2P_MIN_PRICE = env.float("P2P_MIN_PRICE", default=5.0)
+P2P_PAY_MINUTES = env.int("P2P_PAY_MINUTES", default=60)
+P2P_CONFIRM_HOURS = env.int("P2P_CONFIRM_HOURS", default=24)
+P2P_MAX_OPEN_PER_BUYER = env.int("P2P_MAX_OPEN_PER_BUYER", default=2)  # off: coins are income, never paid out
+CASHOUT_USD_PER_COIN = env("CASHOUT_USD_PER_COIN", default="0.04")
+CASHOUT_MIN_USD = env.int("CASHOUT_MIN_USD", default=10)
+CASHOUT_MAX_USD_30D = env.int("CASHOUT_MAX_USD_30D", default=500)
+CASHOUT_PURCHASE_HOLD_DAYS = env.int("CASHOUT_PURCHASE_HOLD_DAYS", default=7)
+# Our own names: a visitor sent from one of these did not "come from" another site.
+OWN_HOSTS = ("bestserverots.com", "retro.bestserverots.com", "play.bestserverots.com",
+             "updates.bestserverots.com", "bestserverretro.servegame.com")
+OT_DB_ALIAS = "retrowar"
+
+# Root of the game server checkout, read directly (read-only) by the
+# Systems pages so recipe/dungeon/forge data on the site can never drift
+# from the actual live game data -- see pages/systems_data.py.
+GAME_SERVER_DIR = env("GAME_SERVER_DIR", default="/home/retrowar")
 
 # Application definition
 
@@ -74,8 +181,11 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'pages.middleware.GameHostRedirectMiddleware',  # play.bestserverots.com -> the website
+    'pages.views_register.SourceCookieMiddleware',  # remembers ?src= for the sign-up statistics
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',  # must sit between Session and Common (see Django i18n docs)
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -97,6 +207,8 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.feature_flags',
                 'core.context_processors.public_gallery',
+                'core.context_processors.sidebar_rankings',
+                'django.template.context_processors.i18n',
             ],
         },
     },
@@ -134,19 +246,6 @@ DATABASES = {
             # Keeps Django strict about invalid data; good default for MySQL
             "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
         },
-    },
-    env("DB_NAME"): {
-        "ENGINE": "django.db.backends.mysql",
-        "NAME": env("DB_NAME"),
-        "USER": env("DB_USER"),
-        "PASSWORD": env("DB_PASSWORD"),
-        "HOST": env("DB_HOST", default="127.0.0.1"),
-        "PORT": env("DB_PORT", default="3306"),
-        "OPTIONS": {
-            "charset": "utf8mb4",
-            # Keeps Django strict about invalid data; good default for MySQL
-            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
     }
 }
 
@@ -173,7 +272,20 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'en'
+
+# Site-wide language switcher (flag icons in the header, see pages/templates/
+# pages/index.html) -- the three languages the site is translated into.
+# Anything not yet covered by a .po entry just falls back to this English
+# source text, so adding a language here before it has real translations is
+# harmless (see locale/README.md for how to add/update translations).
+LANGUAGES = [
+    ('en', 'English'),
+    ('pt', 'Português'),
+    ('es', 'Español'),
+]
+
+LOCALE_PATHS = [BASE_DIR / 'locale']
 
 TIME_ZONE = 'UTC'
 
@@ -204,7 +316,7 @@ LOGOUT_REDIRECT_URL = "home"    # after logout
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # OT status query (ProtocolStatus::sendStatusString)
-OT_STATUS_HOST = "127.0.0.1"   # your game server IP
+OT_STATUS_HOST = "127.0.0.1"   # game server runs on this same machine; "game.retrowarot.com" doesn't resolve in DNS
 OT_STATUS_PORT = 7171          # your status/listen port
 OT_STATUS_TIMEOUT = 3.0        # seconds
 OT_STATUS_MIN_INTERVAL = 15
@@ -232,7 +344,7 @@ GRAPH_CLIENT_SECRET = os.getenv("GRAPH_CLIENT_SECRET")
 GRAPH_SENDER        = os.getenv("GRAPH_SENDER", "no-reply@retrowarot.com")
 
 DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL", "Retrowar OT <no-reply@retrowarot.com>"
+    "DEFAULT_FROM_EMAIL", "Bestserverretro OT <no-reply@retrowarot.com>"
 )
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "support@retrowarot.com")
 # If you use django-allauth etc.:
@@ -249,12 +361,20 @@ LOGGING = {
     },
 }
 
+# ---- Mercado Pago (Pix) ----
+MERCADOPAGO_ACCESS_TOKEN   = os.getenv("MERCADOPAGO_ACCESS_TOKEN")    # APP_USR-... (production)
+MERCADOPAGO_WEBHOOK_SECRET = os.getenv("MERCADOPAGO_WEBHOOK_SECRET")  # the webhook's secret signature
+
 # ---- Stripe ----
 STRIPE_API_KEY       = os.getenv("STRIPE_API_KEY")           # secret key
 STRIPE_PUBLIC_KEY    = os.getenv("STRIPE_PUBLIC_KEY")        # publishable
 STRIPE_WEBHOOK_SECRET= os.getenv("STRIPE_WEBHOOK_SECRET")    # optional but recommended
 STRIPE_PIX_ENABLED   = os.getenv("STRIPE_PIX_ENABLED","0") == "1"  # requires BR Stripe account
-PIX_WEBHOOK_ENABLED  = os.getenv("PIX_WEBHOOK_ENABLED","0") == "0"  # requires BR Stripe account
+
+# Map your Stripe Price IDs per pack/currency (already referenced in the view via env)
+# Example (place into your environment):
+# STRIPE_PRICE_USD_C250=price_123 ...
+# STRIPE_PRICE_BRL_C250=price_abc ...
 
 # ---- PayPal ----
 PAYPAL_CLIENT_ID = os.getenv("PAYPAL_CLIENT_ID")
@@ -266,7 +386,7 @@ PIX_KEY      = os.getenv("PIX_KEY")        # your Pix key (email/phone/EVP)
 PIX_QR_IMAGE = os.getenv("PIX_QR_IMAGE")   # URL/path to static QR image (optional)
 
 # ---- Optional site name (used in PayPal context)
-SITE_NAME = os.getenv("SITE_NAME", "Retrowar")
+SITE_NAME = os.getenv("SITE_NAME", "Bestserverretro")
 
 
 TINYMCE_DEFAULT_CONFIG = {
@@ -279,54 +399,3 @@ TINYMCE_DEFAULT_CONFIG = {
                "alignleft aligncenter alignright alignjustify | "
                "bullist numlist outdent indent | link image media | code | help",
 }
-
-# OT players table + key columns
-OT_PLAYERS_TABLE       = os.getenv("OT_PLAYERS_TABLE", "players")
-OT_PLAYERS_ACCOUNT_COL = os.getenv("OT_PLAYERS_ACCOUNT_COL", "account_id")
-OT_DEFAULT_TOWN_ID     = int(os.getenv("OT_DEFAULT_TOWN_ID", 11)) # Rookgaard
-OT_START_LEVEL         = int(os.getenv("OT_START_LEVEL", 1))   # tweak for your world
-OT_START_HEALTH        = int(os.getenv("OT_START_HEALTH", 150))
-OT_START_MANA          = int(os.getenv("OT_START_MANA", 0))
-OT_START_CAP           = int(os.getenv("OT_START_CAP", 400))
-OT_START_MAGLEVEL      = int(os.getenv("OT_START_MAGLEVEL", 0))
-OT_START_SOUL          = int(os.getenv("OT_START_SOUL", 100))
-OT_START_POSX          = int(os.getenv("OT_START_POSX", 32097))    # 0/0/0 lets TFS town spawn handle it, if supported
-OT_START_POSY          = int(os.getenv("OT_START_POSY", 32219))
-OT_START_POSZ          = int(os.getenv("OT_START_POSZ", 7))
-OT_START_LOOKTYPE_MALE      = int(os.getenv("OT_START_LOOKTYPE", 128))
-OT_START_LOOKTYPE_FEMALE    = int(os.getenv("OT_START_LOOKTYPE", 136))
-OT_START_LOOKHEAD      = int(os.getenv("OT_START_LOOKHEAD", 78))
-OT_START_LOOKBODY      = int(os.getenv("OT_START_LOOKBODY", 88))
-OT_START_LOOKLEGS      = int(os.getenv("OT_START_LOOKLEGS", 58))
-OT_START_LOOKFEET      = int(os.getenv("OT_START_LOOKFEET", 0))
-
-# war server
-WAR_WORLD_IDS = [2] #os.getenv("WAR_WORLD_IDS", [2])   # <-- put your WAR world id(s) here
-WAR_WORLD_NAMES = ["WAR"]  
-WAR_OT_DEFAULT_TOWN_ID       = int(os.getenv("WAR_OT_DEFAULT_TOWN_ID", 1)) # Thais
-WAR_OT_START_LEVEL           = int(os.getenv("WAR_OT_START_LEVEL", 1))   # tweak for your world
-WAR_OT_START_HEALTH          = int(os.getenv("WAR_OT_START_HEALTH", 150))
-WAR_OT_START_MANA            = int(os.getenv("WAR_OT_START_MANA", 0))
-WAR_OT_START_CAP             = int(os.getenv("WAR_OT_START_CAP", 400))
-WAR_OT_START_MAGLEVEL        = int(os.getenv("WAR_OT_START_MAGLEVEL", 0))
-WAR_OT_START_SOUL            = int(os.getenv("WAR_OT_START_SOUL", 100))
-WAR_OT_START_POSX            = int(os.getenv("WAR_OT_START_POSX", 32097))    # 0/0/0 lets TFS town spawn handle it, if supported
-WAR_OT_START_POSY            = int(os.getenv("WAR_OT_START_POSY", 32219))
-WAR_OT_START_POSZ            = int(os.getenv("WAR_OT_START_POSZ", 7))
-WAR_OT_START_LOOKTYPE_MALE   = int(os.getenv("WAR_OT_START_LOOKTYPE", 128))
-WAR_OT_START_LOOKTYPE_FEMALE = int(os.getenv("WAR_OT_START_LOOKTYPE", 136))
-WAR_OT_START_LOOKHEAD        = int(os.getenv("WAR_OT_START_LOOKHEAD", 78))
-WAR_OT_START_LOOKBODY        = int(os.getenv("WAR_OT_START_LOOKBODY", 88))
-WAR_OT_START_LOOKLEGS        = int(os.getenv("WAR_OT_START_LOOKLEGS", 58))
-WAR_OT_START_LOOKFEET        = int(os.getenv("WAR_OT_START_LOOKFEET", 0))
-WAR_OT_START_MAGE_MAGIC_SKILL       = int(os.getenv("WAR_OT_START_MAGE_MAGIC_SKILL", 10))
-WAR_OT_START_PALADIN_MAGIC_SKILL       = int(os.getenv("WAR_OT_START_PALADIN_MAGIC_SKILL", 10))
-WAR_OT_START_KNIGHT_MAGIC_SKILL       = int(os.getenv("WAR_OT_START_KNIGHT_MAGIC_SKILL", 10))
-WAR_OT_START_AXE_SKILL       = int(os.getenv("WAR_OT_START_AXE_SKILL", 10))
-WAR_OT_START_CLUB_SKILL      = int(os.getenv("WAR_OT_START_CLUB_SKILL", 10))
-WAR_OT_START_SWORD_SKILL     = int(os.getenv("WAR_OT_START_SWORD_SKILL", 10))
-WAR_OT_START_DISTANCE_SKILL  = int(os.getenv("WAR_OT_START_DISTANCE_SKILL", 10))
-WAR_OT_START_SHIELDING_SKILL = int(os.getenv("WAR_OT_START_SHIELDING_SKILL", 10))
-
-
-OT_SIGNUP_PREMIUM_DAYS = int(os.getenv("OT_SIGNUP_PREMIUM_DAYS", 0))  # free premium days on signup

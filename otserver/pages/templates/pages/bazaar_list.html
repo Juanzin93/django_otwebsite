@@ -85,22 +85,38 @@
               <div><dt>Auction End:</dt>
                 <dd><span class="baz-countdown" data-end="{{ o.end_time }}"></span></dd>
               </div>
+              {% if o.currency == "brl" %}
+              <div><dt>Price:</dt><dd><b>R$ {{ o.price_brl }}</b> <small>Pix</small></dd></div>
+              {% elif o.currency == "crypto" %}
+              <div><dt>Price:</dt><dd><b>US$ {{ o.price_usd }}</b> <small>USDC/USDT</small></dd></div>
+              {% elif o.currency == "p2p" %}
+              <div><dt>Price:</dt><dd><b>{% if o.p2p_currency == "BRL" %}R${% else %}US${% endif %} {{ o.p2p_price }}</b> <small>direct</small></dd></div>
+              {% else %}
               <div><dt>Minimum Bid:</dt>
                 <dd><b>{{ o.min_bid|default:0 }}</b> <span class="coin"></span></dd>
               <div><dt>Current Bid:</dt>
                 <dd><b>{{ o.current_bid|default:o.min_bid|default:0 }}</b> <span class="coin"></span></dd>
               </div>
+              {% endif %}
             </dl>
           </div>
 
           <!-- RIGHT: bid box -->
           <div class="baz-card__right">
+            {% if o.currency == "brl" %}
+            <a class="btn btn--green baz-bid__btn" href="{% url 'bazaar_offer' offer_id=o.id %}">Buy for R$ {{ o.price_brl }}</a>
+            {% elif o.currency == "crypto" %}
+            <a class="btn btn--green baz-bid__btn" href="{% url 'bazaar_offer' offer_id=o.id %}">Buy for US$ {{ o.price_usd }}</a>
+            {% elif o.currency == "p2p" %}
+            <a class="btn btn--green baz-bid__btn" href="{% url 'bazaar_offer' offer_id=o.id %}">Buy for {% if o.p2p_currency == "BRL" %}R${% else %}US${% endif %} {{ o.p2p_price }}</a>
+            {% else %}
             <form method="post" action="{% url 'bazaar_bid' offer_id=o.id %}">
               {% csrf_token %}
-              <label class="baz-bid__label">My Bid Limit</label>
-              <input class="baz-bid__input" type="number" min="1" name="max_bid" required>
+              <label class="baz-bid__label">My Bid</label>
+              <input class="baz-bid__input" type="number" min="1" name="amount" required>
               <button class="btn btn--green baz-bid__btn" type="submit">Bid On Auction</button>
             </form>
+            {% endif %}
           </div>
         </div>
       </article>

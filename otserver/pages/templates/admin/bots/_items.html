@@ -1,0 +1,1 @@
+<ul class="items">{% for n in nodes %}<li>{% if n.count > 1 %}{{ n.count }} &times; {% endif %}{{ n.item }}{% if n.children %} <span class="quiet">({{ n.children|length }} inside)</span>{% with nodes=n.children %}{% include "admin/bots/_items.html" %}{% endwith %}{% endif %}</li>{% endfor %}</ul>

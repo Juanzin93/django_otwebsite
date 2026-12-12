@@ -1,0 +1,64 @@
+{% load static %}
+<div class="equip-viewer">
+  <div class="equip-viewer__section">
+    <h5 class="equip-viewer__heading">Equipment</h5>
+    <div class="baz-equip" data-eq='{{ equipment_json|default:"[]"|escapejs }}'>
+      <div class="eq-slot eq-head" data-slot="1"  title="Head"></div>
+      <div class="eq-slot eq-neck" data-slot="2"  title="Amulet"></div>
+      <div class="eq-slot eq-back" data-slot="3"  title="Backpack"></div>
+      <div class="eq-slot eq-right" data-slot="5" title="Right Hand"></div>
+      <div class="eq-slot eq-armor" data-slot="4" title="Armor"></div>
+      <div class="eq-slot eq-left"  data-slot="6" title="Left Hand"></div>
+      <div class="eq-slot eq-legs" data-slot="7" title="Legs"></div>
+      <div class="eq-slot eq-ring" data-slot="9" title="Ring"></div>
+      <div class="eq-slot eq-ammo" data-slot="10" title="Ammo"></div>
+      <div class="eq-slot eq-feet" data-slot="8" title="Feet"></div>
+    </div>
+  </div>
+
+  <div class="equip-viewer__section">
+    <h5 class="equip-viewer__heading">Backpack Contents</h5>
+    {% if inventory %}
+      <ul class="item-tree">
+        {% for node in inventory %}
+          {% include "partials/_item_node.html" with node=node %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Empty.</p>
+    {% endif %}
+  </div>
+
+  <div class="equip-viewer__section">
+    <h5 class="equip-viewer__heading">Depot</h5>
+    {% if depot %}
+      {% for locker in depot %}
+        <div class="equip-viewer__locker">
+          <b>{% if locker.depot_id %}Depot #{{ locker.depot_id }}{% else %}Depot{% endif %}</b>
+          {% if locker.containers %}
+            <ul class="item-tree">
+              {% for node in locker.containers %}
+                {% include "partials/_item_node.html" with node=node %}
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">Empty.</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">Empty.</p>
+    {% endif %}
+  </div>
+</div>
+
+<style>
+  .equip-viewer__section{ margin-top:14px; }
+  .equip-viewer__heading{ margin:0 0 6px; }
+  .equip-viewer__locker{ margin-bottom:10px; }
+  .item-tree{ list-style:none; margin:0; padding-left:14px; display:flex; flex-wrap:wrap; gap:8px; }
+  .item-tree .item-tree{ flex-basis:100%; padding-left:24px; margin-top:4px; }
+  .item-node{ display:flex; align-items:center; gap:4px; }
+  .item-node__icon{ width:24px; height:24px; object-fit:contain; }
+  .item-node__label{ font-size:.85em; }
+</style>

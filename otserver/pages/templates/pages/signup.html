@@ -4,7 +4,7 @@
 {% block content %}
 <main class="col col--center">
   <section class="panel panel--parchment">
-    <h3 class="panel__title">CREATE ACCOUNT</h3>
+    <h3 class="panel__title">LINK A GAME ACCOUNT</h3>
 
     <div class="login">
       <form method="post" novalidate>
@@ -24,18 +24,10 @@
         </label>
         {% for e in form.email.errors %}<div class="alert alert--error">{{ e }}</div>{% endfor %}
 
-        <label>Password
-          {{ form.password1 }}
-        </label>
-        {% for e in form.password1.errors %}<div class="alert alert--error">{{ e }}</div>{% endfor %}
-
-        <label>Confirm Password
-          {{ form.password2 }}
-        </label>
-        {% for e in form.password2.errors %}<div class="alert alert--error">{{ e }}</div>{% endfor %}
+        <p class="muted">No new password needed — once confirmed, log in with your existing game account password.</p>
 
         <div class="login__actions">
-          <button class="btn btn--gold" type="submit">Create account</button>
+          <button class="btn btn--gold" type="submit">Link account</button>
           <a class="btn btn--ghost" href="{% url 'login' %}">Already have an account?</a>
         </div>
       </form>

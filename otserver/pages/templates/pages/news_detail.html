@@ -6,11 +6,8 @@
     <h3 class="panel__title">{{ post.title }}</h3>
     <p class="muted" style="margin:6px 0 14px;">Published {{ post.published_at|date:"Y-m-d H:i" }}</p>
 
-    {% if post.summary %}
-      <p><em>{{ post.summary|safe }}</em></p>
-    {% endif %}
     <div class="article-body">
-      {{ post.body|safe|linebreaks }}
+      {% if "<" in post.body %}{{ post.body|safe }}{% else %}{{ post.body|linebreaks }}{% endif %}
     </div>
 
     <div class="hr" style="margin:16px 0;"></div>
@@ -30,4 +27,5 @@
     </div>
   </section>
 </main>
+{% include "pages/news_countdown.html" %}
 {% endblock %}

@@ -1,0 +1,204 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Economy</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<style>
+  .eco-bar { height: 8px; border-radius: 4px; background: #3b82c4; display: inline-block; vertical-align: middle; }
+  .eco-bar.out { background: #d97706; }
+  table.eco { width: 100%; margin-bottom: 8px; }
+  table.eco td.n, table.eco th.n { text-align: right; white-space: nowrap; }
+  .tip { padding: 8px 12px; margin: 6px 0; border-left: 4px solid #3b82c4; background: var(--darkened-bg); }
+  .tip.warn { border-color: #d64545; } .tip.good { border-color: #2e9e4f; } .tip.decide { border-color: #d97706; }
+  .tip.fixed { border-color: #2e9e4f; }
+  .tag { font-size: 11px; text-transform: uppercase; color: var(--body-quiet-color); margin-right: 6px; }
+  .eco-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  @media (max-width: 700px) { .eco-cols { grid-template-columns: 1fr; } }
+</style>
+<div class="bots-wrap">
+  {% with live_seconds=60 %}{% include "admin/bots/_live.html" %}{% endwith %}
+  <p class="bots-filters">
+    Period:
+    {% for key, label, s in periods %}<a href="?period={{ key }}&who={{ who }}&sort={{ sort }}" class="{% if period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+    &nbsp;&nbsp; Who:
+    {% for key, label in whos %}<a href="?period={{ period }}&who={{ key }}&sort={{ sort }}" class="{% if who == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+  </p>
+
+  <div id="bots-live">
+  <p class="quiet">Where gold and coins come from, where they go and who has them.
+  {% if log_start %}Detailed records since {{ log_start_text }}.{% endif %}
+  {% if not log_start %}<b>Detailed records begin once the game server is restarted with the new build.</b> Until then this page
+  shows current balances, donations and the bots' own history.{% endif %}</p>
+
+  <h2>Gold</h2>
+  <div class="bots-cards">
+    <div class="bots-card"><b>{{ held.total|floatformat:"0g" }}</b><span>gold held now (bank + carried + depot)</span></div>
+    <div class="bots-card"><b>{{ held.bank|floatformat:"0g" }}</b><span>in banks</span></div>
+    <div class="bots-card"><b>{{ held.carried|floatformat:"0g" }}</b><span>carried</span></div>
+    <div class="bots-card"><b>{{ held.depot|floatformat:"0g" }}</b><span>in depots</span></div>
+    <div class="bots-card"><b>{{ summary.created|floatformat:"0g" }}</b><span>gold created in period</span></div>
+    <div class="bots-card"><b>{{ summary.destroyed|floatformat:"0g" }}</b><span>gold spent on NPCs &amp; services</span></div>
+    <div class="bots-card"><b class="{% if summary.net > 0 %}k-fight{% else %}k-good{% endif %}">{{ summary.net|floatformat:"0g" }}</b><span>net added to the economy{% if summary.ratio %} ({{ summary.ratio }}x){% endif %}</span></div>
+    <div class="bots-card"><b>{{ summary.moved|floatformat:"0g" }}</b><span>changed hands (trades, shops, market)</span></div>
+  </div>
+
+  <div class="bots-box">
+    <h2>Suggestions</h2>
+    {% for kind, text in suggestions %}<div class="tip {{ kind }}">{{ text }}</div>{% empty %}<p class="quiet">Nothing stands out.</p>{% endfor %}
+  </div>
+
+  <div class="eco-cols">
+    <div class="bots-box">
+      <h2>Where new gold comes from</h2>
+      <table class="eco"><tbody>
+      {% for r in faucets %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td style="width:35%"><span class="eco-bar" style="width:{{ r.share }}%"></span> {{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="bots-box">
+      <h2>Where gold is spent</h2>
+      <table class="eco"><tbody>
+      {% for r in sinks %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td style="width:35%"><span class="eco-bar out" style="width:{{ r.share }}%"></span> {{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if moves %}<h3>Changed hands (not created or destroyed)</h3>
+      <table class="eco"><tbody>{% for r in moves %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+  </div>
+
+  <div class="eco-cols">
+    <div class="bots-box">
+      <h2>What people spend the most on (NPC items)</h2>
+      <table class="eco"><thead><tr><th>Item</th><th class="n">Bought</th><th class="n">Gold</th><th class="n">Share</th></tr></thead><tbody>
+      {% for r in items_bought %}<tr><td>{{ r.name }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet" colspan="4">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if services %}<h3>Services</h3><table class="eco"><tbody>{% for r in services %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+    <div class="bots-box">
+      <h2>NPCs that take in the most gold</h2>
+      <table class="eco"><tbody>
+      {% for r in npcs_paid %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+      <h2>Items sold to NPCs (gold created)</h2>
+      <table class="eco"><tbody>
+      {% for r in items_sold %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="eco-cols">
+    <div class="bots-box">
+      <h2>Monsters that drop the most gold</h2>
+      <table class="eco"><tbody>
+      {% for r in monsters %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="bots-box">
+      <h2>Richest characters now</h2>
+      <table class="eco"><thead><tr><th>Character</th><th class="n">Bank</th><th class="n">Carried</th><th class="n">Depot</th><th class="n">Total</th></tr></thead><tbody>
+      {% for p in richest %}<tr><td>{% if p.bot %}<a href="{% url 'bot_detail' p.name %}">{{ p.name }}</a> <span class="quiet">bot</span>{% else %}{{ p.name }}{% endif %} <span class="quiet">lvl {{ p.level }}</span></td>
+        <td class="n">{{ p.balance|floatformat:"0g" }}</td><td class="n">{{ p.carried|floatformat:"0g" }}</td><td class="n">{{ p.depot|floatformat:"0g" }}</td><td class="n"><b>{{ p.total|floatformat:"0g" }}</b></td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="bots-box">
+    <h2>Per character</h2>
+    <p class="bots-filters">Sort:
+      <a href="?period={{ period }}&who={{ who }}&sort=earned" class="{% if sort == 'earned' %}on{% endif %}">earned</a>
+      <a href="?period={{ period }}&who={{ who }}&sort=spent" class="{% if sort == 'spent' %}on{% endif %}">spent</a>
+      <a href="?period={{ period }}&who={{ who }}&sort=looted" class="{% if sort == 'looted' %}on{% endif %}">looted</a>
+      <a href="?period={{ period }}&who={{ who }}&sort=net" class="{% if sort == 'net' %}on{% endif %}">net</a>
+      <a href="?period={{ period }}&who={{ who }}&sort=holds" class="{% if sort == 'holds' %}on{% endif %}">holds now</a>
+      <a href="?period={{ period }}&who={{ who }}&sort=name" class="{% if sort == 'name' %}on{% endif %}">name</a>
+    </p>
+    <table class="eco bots"><thead><tr><th>Character</th><th class="n">Looted</th><th class="n">Sold to NPCs</th><th class="n">All income</th>
+      <th class="n">Spent at NPCs</th><th class="n">Shop sales</th><th class="n">Shop buys</th><th class="n">Net</th><th class="n">Holds now</th></tr></thead><tbody>
+    {% for c in characters %}<tr><td>{% if c.bot %}<a href="{% url 'bot_detail' c.name %}">{{ c.name }}</a> <span class="quiet">bot</span>{% else %}{{ c.name }}{% endif %}{% if c.level %} <span class="quiet">lvl {{ c.level }}</span>{% endif %}</td>
+      <td class="n">{{ c.looted|floatformat:"0g" }}</td><td class="n">{{ c.sold_npc|floatformat:"0g" }}</td><td class="n">{{ c.earned|floatformat:"0g" }}</td>
+      <td class="n">{{ c.spent|floatformat:"0g" }}</td><td class="n">{{ c.shop_sold|floatformat:"0g" }}</td><td class="n">{{ c.shop_bought|floatformat:"0g" }}</td>
+      <td class="n {% if c.net < 0 %}k-bad{% else %}k-good{% endif %}">{{ c.net|floatformat:"0g" }}</td><td class="n">{{ c.holds|default_if_none:"-"|floatformat:"0g" }}</td></tr>
+    {% empty %}<tr><td class="quiet" colspan="9">Nothing recorded yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+
+  <div class="eco-cols">
+    <div class="bots-box">
+      <h2>Player trades</h2>
+      <table class="eco"><tbody>
+      {% for t in trades %}<tr><td class="quiet">{{ t.when }}</td><td>{{ t.p }} &harr; {{ t.other }}</td>
+        <td>gave {% for i in t.gave %}{{ i.n }} {{ i.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        &middot; got {% for i in t.got %}{{ i.n }} {{ i.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+      {% empty %}<tr><td class="quiet">No trades recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="bots-box">
+      <h2>Player shops</h2>
+      <p class="quiet">{{ listed.n|default:0 }} listings up now, worth {{ listed.worth|default:0|floatformat:"0g" }} gold.</p>
+      <table class="eco"><thead><tr><th>Seller</th><th>Buyer</th><th>Item</th><th class="n">Gold</th></tr></thead><tbody>
+      {% for s in pshop_history %}<tr><td>{{ s.seller }}</td><td>{{ s.buyer }}</td><td>{{ s.amount }} {{ s.item }}</td><td class="n">{{ s.total|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td class="quiet" colspan="4">No player shop sales in this period.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if market %}<h3>Market</h3><table class="eco"><tbody>{% for m in market %}<tr><td>{{ m.p }} {% if m.k == 'market_buy' %}bought{% else %}sold{% endif %} {{ m.n }} {{ m.name }} ({{ m.other }})</td><td class="n">{{ m.g|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+  </div>
+
+  {% if history %}
+  <div class="bots-box">
+    <h2>Bots, from their own logs{% if history.until %} (before the economy log){% endif %}</h2>
+    <p class="quiet">Looted {{ history.loot|floatformat:"0g" }} gold, earned {{ history.earned|floatformat:"0g" }} selling to NPCs and spent {{ history.spent|floatformat:"0g" }} at NPCs (bank visits left out).</p>
+    <div class="eco-cols">
+      <table class="eco"><thead><tr><th>Bot</th><th class="n">Looted</th><th class="n">Sold</th><th class="n">Spent</th></tr></thead><tbody>
+      {% for b in history.bots %}<tr><td><a href="{% url 'bot_detail' b.name %}">{{ b.name }}</a></td><td class="n">{{ b.looted|floatformat:"0g" }}</td><td class="n">{{ b.earned|floatformat:"0g" }}</td><td class="n">{{ b.spent|floatformat:"0g" }}</td></tr>{% endfor %}
+      </tbody></table>
+      <table class="eco"><thead><tr><th>Where bots spent it</th><th class="n">Gold</th><th class="n">Share</th></tr></thead><tbody>
+      {% for r in history.npcs %}<tr><td>{{ r.name }}</td><td class="n">{{ r.gold|floatformat:"0g" }}</td><td class="n">{{ r.share }}%</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  {% endif %}
+
+  <h2>Coins</h2>
+  <div class="bots-cards">
+    <div class="bots-card"><b>{{ coins_now.held|floatformat:"0g" }}</b><span>coins held by players now</span></div>
+    <div class="bots-card"><b>{{ coins_now.accounts }}</b><span>accounts with coins</span></div>
+    <div class="bots-card"><b>{{ coins_now.event|floatformat:"0g" }}</b><span>event coins held</span></div>
+    <div class="bots-card"><b>{{ donated|floatformat:"0g" }}</b><span>coins bought in period</span></div>
+    {% if pix_waiting is not None %}<div class="bots-card"><b>{{ pix_waiting }}</b><span><a href="{% url 'pix_admin' %}">Pix claims waiting</a></span></div>{% endif %}
+  </div>
+  <div class="eco-cols">
+    <div class="bots-box">
+      <h2>Coins bought</h2>
+      <table class="eco"><thead><tr><th>Method</th><th class="n">Purchases</th><th class="n">Coins</th></tr></thead><tbody>
+      {% for d in donations %}<tr><td>{{ d.method }}</td><td class="n">{{ d.n }}</td><td class="n">{{ d.coins|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td class="quiet" colspan="3">No purchases in this period.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if coins_in %}<h3>Other coins added</h3><table class="eco"><tbody>{% for r in coins_in %}<tr><td>{{ r.name }}</td><td class="n">{{ r.coins|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+    <div class="bots-box">
+      <h2>What coins are spent on</h2>
+      <table class="eco"><tbody>
+      {% for r in coins_spent %}<tr><td>{{ r.name }}</td><td class="n">{{ r.coins|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td class="quiet">Nothing recorded yet.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if coin_items %}<h3>Top shop offers</h3><table class="eco"><tbody>{% for r in coin_items %}<tr><td>{{ r.name }}</td><td class="n">{{ r.coins|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+      {% if coin_spenders %}<h3>Biggest spenders</h3><table class="eco"><tbody>{% for r in coin_spenders %}<tr><td>{{ r.name }}</td><td class="n">{{ r.coins|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+  </div>
+  {% if shop_history %}
+  <div class="bots-box">
+    <h2>Recent in-game shop purchases</h2>
+    <table class="eco"><tbody>{% for h in shop_history %}<tr><td class="quiet">{{ h.date }}</td><td>{{ h.name }}</td><td>{{ h.title }}</td><td class="n">{{ h.price }} {% if h.costSecond %}event {% endif %}coins</td></tr>{% endfor %}</tbody></table>
+  </div>
+  {% endif %}
+
+  <div class="bots-box">
+    <h2>Everywhere gold and coins are involved: findings</h2>
+    {% for kind, text in findings %}<div class="tip {{ kind }}"><span class="tag">{% if kind == 'fixed' %}fixed{% elif kind == 'decide' %}needs a decision{% else %}note{% endif %}</span>{{ text }}</div>{% endfor %}
+  </div>
+  </div>
+</div>
+{% endblock %}

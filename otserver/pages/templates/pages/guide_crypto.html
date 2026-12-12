@@ -1,0 +1,145 @@
+{% extends "pages/index.html" %}
+{% block title %}{% if LANGUAGE_CODE == "pt" %}Como pagar com cripto{% elif LANGUAGE_CODE == "es" %}Cómo pagar con cripto{% else %}How to pay with crypto{% endif %}{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+{% if LANGUAGE_CODE == "pt" %}
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">COMO COMPRAR E VENDER PERSONAGENS COM CRIPTO</h3>
+    <p>No Char Bazaar você pode comprar e vender personagens por <b>dólares em cripto</b>: <b>USDT</b> ou <b>USDC</b>, sempre na rede
+      <b>Polygon</b>. São "dólares digitais" (1 USDT ≈ 1 dólar) e a rede Polygon cobra menos de 1 centavo por transferência.
+      Tudo é automático: quem compra paga, o personagem muda de conta sozinho e quem vende recebe na hora na própria carteira.</p>
+
+    <h4>1. O que você precisa</h4>
+    <ul>
+      <li><b>Binance</b> (o mais fácil no Brasil): você compra USDT com <b>Pix</b> e envia direto pela Binance.</li>
+      <li>Ou uma carteira no celular, como <b>Trust Wallet</b> ou <b>MetaMask</b>. Nesse caso você também precisa de um pouco de
+        <b>POL</b> (a moeda da rede Polygon, centavos) para pagar a taxa da rede.</li>
+    </ul>
+
+    <h4>2. Comprar um personagem</h4>
+    <ol>
+      <li><b>Consiga USDT:</b> na Binance, use <i>Comprar Cripto</i> ou <i>P2P</i> e pague com Pix. Compre um pouco a mais que o preço
+        (para cobrir a taxa de saque da Binance).</li>
+      <li>Na página do personagem, clique em <b>Pay with USDT</b> (ou USDC). Aparecem o <b>endereço</b> e o <b>valor exato</b>,
+        por exemplo <code>30.0474</code>. Os últimos números identificam o seu pedido. Você tem 30 minutos.</li>
+      <li>Na Binance: <i>Carteira → Sacar → USDT</i>. Cole o endereço. Em <b>Rede</b>, escolha <b>Polygon (POS)</b> &mdash;
+        <b>nunca outra rede</b>.</li>
+      <li><b>Atenção ao valor:</b> a Binance desconta a taxa de saque do valor. Digite o valor exato <b>mais a taxa</b>, para que o campo
+        <i>Valor a receber</i> mostre exatamente o número da página (ex.: <code>30.0474</code>).</li>
+      <li>Confirme. Em cerca de 1 minuto a página mostra <b>Paid</b> e o personagem já está na sua conta. Saia do jogo antes.</li>
+    </ol>
+    <p class="muted">Pela Trust Wallet / MetaMask: escolha a rede Polygon, envie USDT para o endereço com o valor exato. A taxa da rede é paga
+      em POL, à parte, então o valor chega certinho.</p>
+
+    <h4>3. Vender um personagem</h4>
+    <ol>
+      <li>Você precisa de um <b>endereço Polygon</b> (começa com <code>0x</code>). Na Binance: <i>Carteira → Depositar → USDT → Rede Polygon</i>
+        e copie o endereço. Na Trust Wallet / MetaMask é o endereço da sua carteira.</li>
+      <li>Em <a href="{% url 'bazaar_sell' %}">Sell a character</a>, escolha <b>Crypto</b>, defina o preço em dólares e cole o seu endereço.</li>
+      <li>Quando alguém compra, você recebe o preço menos a nossa taxa de 10% (mínimo 1 dólar), em USDT ou USDC (a moeda que o
+        comprador usou), em poucos minutos.</li>
+      <li>Para virar reais: na Binance, venda o USDT por BRL (Converter ou P2P) e saque por Pix.</li>
+    </ol>
+
+    <h4>4. Deu algo errado?</h4>
+    <ul>
+      <li><b>Valor diferente do mostrado:</b> o pagamento fica guardado. Abra um ticket no #support do Discord com o TxID (o código da
+        transação, que aparece no histórico da Binance).</li>
+      <li><b>Rede errada:</b> abra um ticket na hora. Na rede Tron o dinheiro é perdido; em outras redes pode dar para recuperar.</li>
+      <li>Ninguém da equipe pede a sua senha ou as palavras de recuperação da sua carteira. Nunca as envie a ninguém.</li>
+    </ul>
+  </section>
+{% elif LANGUAGE_CODE == "es" %}
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">CÓMO COMPRAR Y VENDER PERSONAJES CON CRIPTO</h3>
+    <p>En el Char Bazaar puedes comprar y vender personajes por <b>dólares en cripto</b>: <b>USDT</b> o <b>USDC</b>, siempre en la red
+      <b>Polygon</b>. Son "dólares digitales" (1 USDT ≈ 1 dólar) y la red Polygon cobra menos de 1 centavo por transferencia.
+      Todo es automático: el comprador paga, el personaje cambia de cuenta solo y el vendedor cobra al momento en su propia billetera.</p>
+
+    <h4>1. Qué necesitas</h4>
+    <ul>
+      <li><b>Binance</b> (lo más fácil): compras USDT con tarjeta, transferencia o P2P y lo envías desde Binance.</li>
+      <li>O una billetera en el celular, como <b>Trust Wallet</b> o <b>MetaMask</b>. En ese caso también necesitas un poco de
+        <b>POL</b> (la moneda de la red Polygon, centavos) para pagar la comisión de la red.</li>
+    </ul>
+
+    <h4>2. Comprar un personaje</h4>
+    <ol>
+      <li><b>Consigue USDT:</b> en Binance, usa <i>Comprar cripto</i> o <i>P2P</i>. Compra un poco más que el precio (para cubrir la comisión de retiro).</li>
+      <li>En la página del personaje, pulsa <b>Pay with USDT</b> (o USDC). Verás la <b>dirección</b> y el <b>monto exacto</b>,
+        por ejemplo <code>30.0474</code>. Los últimos números identifican tu pedido. Tienes 30 minutos.</li>
+      <li>En Binance: <i>Billetera → Retirar → USDT</i>. Pega la dirección. En <b>Red</b>, elige <b>Polygon (POS)</b> &mdash; <b>nunca otra red</b>.</li>
+      <li><b>Cuidado con el monto:</b> Binance descuenta la comisión del monto. Escribe el monto exacto <b>más la comisión</b>, para que
+        <i>Monto a recibir</i> muestre exactamente el número de la página (ej.: <code>30.0474</code>).</li>
+      <li>Confirma. En cerca de 1 minuto la página muestra <b>Paid</b> y el personaje ya está en tu cuenta. Sal del juego antes.</li>
+    </ol>
+    <p class="muted">Con Trust Wallet / MetaMask: elige la red Polygon y envía USDT a la dirección con el monto exacto. La comisión de la red
+      se paga en POL, aparte, así que el monto llega exacto.</p>
+
+    <h4>3. Vender un personaje</h4>
+    <ol>
+      <li>Necesitas una <b>dirección Polygon</b> (empieza con <code>0x</code>). En Binance: <i>Billetera → Depositar → USDT → Red Polygon</i>
+        y copia la dirección. En Trust Wallet / MetaMask es la dirección de tu billetera.</li>
+      <li>En <a href="{% url 'bazaar_sell' %}">Sell a character</a>, elige <b>Crypto</b>, pon el precio en dólares y pega tu dirección.</li>
+      <li>Cuando alguien compra, recibes el precio menos nuestra comisión del 10% (mínimo 1 dólar), en USDT o USDC (la moneda que usó el
+        comprador), en pocos minutos.</li>
+      <li>Para pasarlo a tu moneda: en Binance, vende el USDT (Convertir o P2P) y retíralo a tu banco.</li>
+    </ol>
+
+    <h4>4. ¿Algo salió mal?</h4>
+    <ul>
+      <li><b>Monto distinto al mostrado:</b> el pago queda guardado. Abre un ticket en #support de Discord con el TxID (el código de la
+        transacción, en el historial de Binance).</li>
+      <li><b>Red equivocada:</b> abre un ticket enseguida. En la red Tron el dinero se pierde; en otras redes puede recuperarse.</li>
+      <li>Nadie del equipo te pedirá tu contraseña ni las palabras de recuperación de tu billetera. Nunca se las des a nadie.</li>
+    </ul>
+  </section>
+{% else %}
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">HOW TO BUY AND SELL CHARACTERS WITH CRYPTO</h3>
+    <p>On the Char Bazaar you can buy and sell characters for <b>US dollars in crypto</b>: <b>USDT</b> or <b>USDC</b>, always on the
+      <b>Polygon</b> network. They are "digital dollars" (1 USDT ≈ 1 dollar), and a Polygon transfer costs less than a cent.
+      Everything is automatic: the buyer pays, the character changes account by itself, and the seller is paid right away to their own wallet.</p>
+
+    <h4>1. What you need</h4>
+    <ul>
+      <li><b>Binance</b> (the easiest): buy USDT with a card, bank transfer or P2P and send it straight from Binance.</li>
+      <li>Or a phone wallet such as <b>Trust Wallet</b> or <b>MetaMask</b>. Then you also need a little <b>POL</b> (Polygon's own coin,
+        cents' worth) to pay the network fee.</li>
+    </ul>
+
+    <h4>2. Buying a character</h4>
+    <ol>
+      <li><b>Get USDT:</b> on Binance use <i>Buy Crypto</i> or <i>P2P</i>. Buy a bit more than the price, to cover Binance's withdrawal fee.</li>
+      <li>On the character's page click <b>Pay with USDT</b> (or USDC). You see the <b>address</b> and the <b>exact amount</b>, for example
+        <code>30.0474</code>. The last digits identify your order. You have 30 minutes.</li>
+      <li>On Binance: <i>Wallet → Withdraw → USDT</i>. Paste the address. Under <b>Network</b> pick <b>Polygon (POS)</b> &mdash; <b>never another network</b>.</li>
+      <li><b>Mind the amount:</b> Binance takes its fee out of the amount. Type the exact amount <b>plus the fee</b>, so that
+        <i>Receive amount</i> shows exactly the number on our page (e.g. <code>30.0474</code>).</li>
+      <li>Confirm. In about a minute the page shows <b>Paid</b> and the character is on your account. Log out of the game first.</li>
+    </ol>
+    <p class="muted">With Trust Wallet / MetaMask: choose the Polygon network and send USDT to the address with the exact amount. The network
+      fee is paid separately in POL, so the amount arrives exact.</p>
+
+    <h4>3. Selling a character</h4>
+    <ol>
+      <li>You need a <b>Polygon address</b> (it starts with <code>0x</code>). On Binance: <i>Wallet → Deposit → USDT → Network Polygon</i>
+        and copy the address. In Trust Wallet / MetaMask it is your wallet's address.</li>
+      <li>On <a href="{% url 'bazaar_sell' %}">Sell a character</a> choose <b>Crypto</b>, set the price in dollars and paste your address.</li>
+      <li>When someone buys, you receive the price minus our 10% fee (at least $1), in USDT or USDC (whichever the buyer used),
+        within minutes.</li>
+      <li>To turn it into your money: on Binance sell the USDT (Convert or P2P) and withdraw it to your bank.</li>
+    </ol>
+
+    <h4>4. Something went wrong?</h4>
+    <ul>
+      <li><b>A different amount than shown:</b> the payment is kept safe. Open a ticket in #support on Discord with the TxID (the
+        transaction code from your Binance history).</li>
+      <li><b>Wrong network:</b> open a ticket right away. On Tron the money is lost; on other networks it can often be recovered.</li>
+      <li>Staff never ask for your password or your wallet's recovery words. Never give them to anyone.</li>
+    </ul>
+  </section>
+{% endif %}
+</main>
+{% endblock %}

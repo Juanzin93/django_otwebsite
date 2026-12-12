@@ -86,3 +86,6 @@
 .small{
     font-size:.9rem
 }
+/* Power Gamers / Most Online: readable names on the dark panel (no default blue/purple) */
+.kv li span a,.kv li span a:visited{color:#e7d4a2;text-decoration:none}
+.kv li span a:hover,.kv li span a:focus{color:#f6e7bd;text-decoration:underline}

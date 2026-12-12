@@ -1,0 +1,64 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'bots_overview' %}">Bots</a> &rsaquo; {{ bot.name }}</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<div class="bots-wrap">
+  {% with live_seconds=8 %}{% include "admin/bots/_live.html" %}{% endwith %}
+  <div id="bots-live">
+  <p><span class="dot {% if bot.online %}on{% endif %}"></span><b>{{ bot.name }}</b> &middot; level {{ bot.level }} {{ vocation }} &middot; {% if bot.online %}online{% else %}offline{% endif %} {% if where %}&middot; {{ where }}{% endif %}
+    &middot; {{ gold }} gold carried, {{ bot.balance }} in the bank
+    {% if directive %}&middot; standing order: hunt {{ directive }}{% endif %}</p>
+
+  <div class="now"><b>Right now:</b> <span class="k-{{ now_kind }}">{{ now_text }}</span> <span class="quiet">{{ now_when }}</span>
+    {% for w in warnings %}<span class="warn">&#9888; {{ w }}</span>{% endfor %}</div>
+
+  <div class="bots-grid">
+    <div>
+      <div class="bots-box">
+        <h2>What it has been doing</h2>
+        <p class="quiet">Newest first. Last hour: {{ hour.kills }} kills, {{ hour.gold }} gold looted, {{ hour.deaths }} deaths, {{ hour.arrived }} of {{ hour.trips }} trips arrived.</p>
+        <ul class="timeline">
+        {% for t in timeline %}
+          <li><span class="at">{{ t.at }}</span><span class="k-{{ t.kind }}">{{ t.text }}</span>{% if t.times > 1 %} <span class="quiet">(&times;{{ t.times }}, since {{ t.first }})</span>{% endif %}</li>
+        {% empty %}
+          <li>Nothing logged yet.</li>
+        {% endfor %}
+        </ul>
+      </div>
+    </div>
+    <div>
+      <div class="bots-box">
+        <h2>Wearing</h2>
+        <table>{% for e in equipment %}<tr><td class="quiet">{{ e.slot }}</td><td>{{ e.item }}{% if e.count > 1 %} &times;{{ e.count }}{% endif %}</td></tr>{% empty %}<tr><td>Nothing saved yet.</td></tr>{% endfor %}</table>
+      </div>
+      <div class="bots-box">
+        <h2>Backpack</h2>
+        {% if bag_name %}<p class="quiet">{{ bag_name|capfirst }}, {{ bag_total }} thing{{ bag_total|pluralize }} in it</p>
+          {% with nodes=bag_items %}{% include "admin/bots/_items.html" %}{% endwith %}
+        {% else %}<p class="quiet">No backpack.</p>{% endif %}
+      </div>
+      <div class="bots-box">
+        <h2>Depot</h2>
+        {% for d in depots %}<p><b>{{ d.town }}</b> <span class="quiet">&mdash; {{ d.total }} thing{{ d.total|pluralize }}</span></p>
+          {% with nodes=d.items %}{% include "admin/bots/_items.html" %}{% endwith %}
+        {% empty %}<p class="quiet">Nothing stored.</p>{% endfor %}
+      </div>
+      <div class="bots-box">
+        <h2>Its own story</h2>
+        <ul class="timeline">{% for s in story %}<li><span class="at">{{ s.at }}</span>{{ s.text }}</li>{% empty %}<li class="quiet">Nothing yet.</li>{% endfor %}</ul>
+      </div>
+      <div class="bots-box">
+        <h2>Afraid of</h2>
+        {% for f in fears %}<p>{{ f.monster|capfirst }} <span class="quiet">&mdash; killed it at level {{ f.level }}, {{ f.when }}</span></p>{% empty %}<p class="quiet">Nothing.</p>{% endfor %}
+        <p class="quiet">A fear lifts once it is 2 levels higher or has much better gear.</p>
+      </div>
+      <div class="bots-box">
+        <h2>Friends</h2>
+        {% for p in partners %}<p><a href="{% url 'bot_detail' p.0 %}">{{ p.0 }}</a> <span class="quiet">&mdash; {{ p.1 }} hunt{{ p.1|pluralize }} together</span></p>{% empty %}<p class="quiet">No hunting partners yet.</p>{% endfor %}
+        <p class="quiet">Has met {{ people }} characters.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

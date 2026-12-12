@@ -1,0 +1,149 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Cooking{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Cooking</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">COOKING</h3>
+    <p class="muted systems-intro">
+      Crafted at the oven. Level 1-{{ station.maxLevel }}, split into {{ ranks|length }} ranks. Eating a dish gives a
+      temporary buff, shown in each dish's <b>Bonus</b> column; only one dish's buff is active at a time, and a new one
+      replaces the old. The early ranks are the easy ones to level, so their dishes only give small speed, health and
+      mana bonuses &mdash; skill bonuses and regeneration come with the higher ranks.
+    </p>
+    <p class="muted systems-intro">
+      Every dish also grants {{ station.tokenName }}s, a currency spent (alongside gold) to reach the next rank.
+      Reaching a rank's level cap unlocks the ability to craft that rank's <b>Upgrade Oven</b> recipe &mdash; crafting
+      and collecting it is what actually raises your oven's tier, not the level alone.
+    </p>
+
+    <div class="farm-start">
+      <h4 class="farm-start__title">Your own oven</h4>
+      <ol class="farm-steps">
+        <li><b>Buy an Oven in the in-game Store</b> (Store &rarr; <i>Farming &amp; Cooking</i>, 20 coins). Any oven in the world
+          works for cooking, but only your own can be upgraded.</li>
+        <li><b>Set it up in your house:</b> put the package on the floor and use it, then choose which way the oven faces.</li>
+        <li><b>Upgrade it in place:</b> when you reach a rank's level cap, use your oven and craft its <b>Upgrade Oven</b>
+          recipe. Collecting it turns that same oven into the next rank (E &rarr; D &rarr; C &rarr; B &rarr; A). Ovens can
+          only be upgraded <b>inside a house</b>; the ovens in town stay as they are.</li>
+        <li>A higher-rank oven cooks its own rank's dishes and every rank below it.</li>
+      </ol>
+    </div>
+    <p class="muted systems-intro">
+      <b>Seasonings</b> (rubs, marinades, spice blends, salts, butters and syrups) aren't eaten. Each rank has its own,
+      made quickly from crops and gold, and the <i>next</i> rank's dishes of that kind use them as an ingredient, so
+      higher ranks build on lower-rank cooking. Many ingredients come from
+      <a href="{% url 'systems_farming' %}">Farming</a>.
+    </p>
+
+    {% if utility %}
+    <h4 class="section__title">Utility</h4>
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead><tr><th>Recipe</th><th class="num">Level</th><th class="num">Time</th><th class="num">XP</th><th>Materials</th></tr></thead>
+        <tbody>
+          {% for r in utility %}
+          <tr>
+            <td>
+              <span class="systems-name">
+                {% if r.resultItem %}<img src="{% static 'assets/img/items/' %}{{ r.resultItem }}.gif" onerror="this.remove()" alt="">{% endif %}
+                <b>{{ r.name }}</b>
+              </span>
+            </td>
+            <td class="num">{{ r.levelRequired }}</td>
+            <td class="num">{{ r.timeDisplay }}</td>
+            <td class="num">{{ r.xp }}</td>
+            <td>
+              <div class="materials-list">
+                {% for m in r.materials %}
+                <span class="item-chip"><img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt=""><b>{{ m.count }}&times;</b> {{ m.name }}</span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% for rank in ranks %}
+    <div class="rank-section rank-section--{{ rank.letter }}">
+      <span class="rank-badge rank-badge--{{ rank.letter }}">{{ rank.letter }}</span>
+      <span class="rank-section__title">Rank {{ rank.letter }}</span>
+      <span class="rank-section__meta">{{ rank.level_range }}</span>
+    </div>
+
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr><th>Dish</th><th>Bonus</th><th class="num">Level</th><th class="num">Time</th><th class="num">XP</th><th class="num">Tokens</th><th>Materials</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rank.dishes %}
+          <tr>
+            <td>
+              <span class="systems-name">
+                <img src="{% static 'assets/img/items/' %}{{ r.resultItem }}.gif" onerror="this.remove()" alt="">
+                <b>{{ r.name }}</b>
+              </span>
+            </td>
+            <td class="bonus-cell">
+              {% if r.isSeasoning %}
+                <span class="seasoning-tag">Seasoning</span>
+                <span class="bonus-note">{{ r.seasoningNote }}{% if r.resultCount and r.resultCount > 1 %} Makes {{ r.resultCount }}.{% endif %}</span>
+              {% else %}
+                <div class="bonus-list">
+                  {% for b in r.bonuses %}<span class="bonus-chip bonus-chip--{{ b.kind }}">{{ b.text }}</span>{% endfor %}
+                </div>
+                {% if r.buffDuration %}<span class="bonus-duration">for {{ r.buffDuration }}</span>{% endif %}
+              {% endif %}
+            </td>
+            <td class="num">{{ r.levelRequired }}</td>
+            <td class="num">{{ r.timeDisplay }}</td>
+            <td class="num">{{ r.xp }}</td>
+            <td class="num">{% if r.tokenReward %}+{{ r.tokenReward }}{% else %}&mdash;{% endif %}</td>
+            <td>
+              <div class="materials-list">
+                {% for m in r.materials %}
+                <span class="item-chip"><img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt=""><b>{{ m.count }}&times;</b> {{ m.name }}</span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+
+          {% if rank.upgrade_to_next %}
+          <tr class="row--upgrade">
+            <td>
+              <span class="systems-name">
+                <img src="{% static 'assets/img/items/' %}{{ rank.upgrade_to_next.resultItem }}.gif" onerror="this.remove()" alt="">
+                <b>Upgrade Oven</b>
+              </span>
+            </td>
+            <td class="bonus-cell"><span class="bonus-note">Raises your oven to Rank {{ rank.upgrade_to_next.unlocksRank }}.</span></td>
+            <td class="num">{{ rank.upgrade_to_next.levelRequired }}</td>
+            <td class="num">{{ rank.upgrade_to_next.timeDisplay }}</td>
+            <td class="num">{{ rank.upgrade_to_next.xp }}</td>
+            <td class="num">&mdash;</td>
+            <td>
+              <div class="materials-list">
+                {% for m in rank.upgrade_to_next.materials %}
+                <span class="item-chip"><img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt=""><b>{{ m.count }}&times;</b> {{ m.name }}</span>
+                {% endfor %}
+              </div>
+              <span class="unlock-tag">Unlocks Rank {{ rank.upgrade_to_next.unlocksRank }}</span>
+            </td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Character Market{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Character Market</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">CHARACTER MARKET</h3>
+    <p class="muted systems-intro">
+      Characters can be sold for store coins, in game or on the website. While a character is for sale it is
+      held by the market: nobody can log in with it until the auction ends.
+    </p>
+
+    <h4 class="section__title">In game</h4>
+    <ul class="rulelist">
+      <li><b>!sellchar &lt;minimum coins&gt;, &lt;hours&gt;</b> &mdash; puts the character you are playing up for
+          auction, for 3 to 72 hours. Listing costs 35 coins.</li>
+      <li><b>!bidchar &lt;character name&gt;, &lt;coins&gt;</b> &mdash; bids on a character. The coins leave your
+          account at once; if someone outbids you, you get them back.</li>
+    </ul>
+
+    <h4 class="section__title">On the website</h4>
+    <ul class="rulelist">
+      <li>The <a href="{% url 'bazaar_list' %}">Character Bazaar</a> lists characters with their level,
+          outfit, equipment and depot. Sell one of yours (it must be offline) from
+          <a href="{% url 'bazaar_sell' %}">Sell a character</a>, with a minimum bid, an optional buyout price
+          and a duration.</li>
+      <li>Bids are held from your coins until you are outbid or the auction ends. A buyout ends it at once.</li>
+    </ul>
+
+    <h4 class="section__title">When the auction ends</h4>
+    <ul class="rulelist">
+      <li><b>Sold</b>: the character moves to the highest bidder's account, with a <b>free name change</b> at
+          their first login, and the seller receives the coins (the website bazaar keeps a 1% fee).</li>
+      <li><b>No bids</b>: the character goes back to its seller.</li>
+    </ul>
+  </section>
+</main>
+{% endblock %}

@@ -13,9 +13,7 @@ User = get_user_model()
 @receiver(post_save, sender=Account)
 def sync_admin_flags(sender, instance, **kwargs):
     User = get_user_model()
-    username = getattr(instance, "name", None) or getattr(instance, "username", None)
-    if not username:
-        return
+    username = str(instance.id)
     user, _ = User.objects.get_or_create(username=username, defaults={"email": getattr(instance, "email", "")})
     is_admin = (instance.type == 6)
     if user.is_staff != is_admin or user.is_superuser != is_admin:
@@ -36,10 +34,10 @@ def send_welcome_email(sender, instance: User, created: bool, **kwargs):
 
     ctx = {
         "username": instance.username,
-        "site_name": "Retrowar OT",
+        "site_name": "Bestserverretro OT",
     }
 
-    subject = "Welcome to Retrowar OT!"
+    subject = "Welcome to Bestserverretro OT!"
     text_body = render_to_string("emails/signup_confirm.txt", ctx)
     html_body = render_to_string("emails/signup_confirm.html", ctx)
 

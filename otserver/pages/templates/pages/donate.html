@@ -6,13 +6,16 @@
 <main class="col col--center">
   <section class="panel panel--parchment store store--classic">
     <h2 class="store-title">Stripe Offers</h2>
+    {% if request.GET.pix == 'sent' %}<div class="success">Pix claim received! Your coins will be added once we confirm the payment.</div>
+    {% elif request.GET.pix == 'dup' %}<div class="error">That Pix transaction ID was already submitted.</div>
+    {% elif request.GET.pix == 'bad' %}<div class="error">Please paste a valid Pix transaction ID (letters and numbers only).</div>{% endif %}
 
     <form class="store-filters" method="get">
       <label>Currency:
         <select name="currency" onchange="this.form.submit()">
           {% with cur=request.GET.currency|default:'USD' %}
           <option value="USD" {% if cur == 'USD' %}selected{% endif %}>USD</option>
-          <option value="BRL" {% if cur == 'BRL' %}selected{% endif %}>BRL (PIX)</option>
+          <option value="BRL" {% if cur == 'BRL' %}selected{% endif %}>BRL</option>
           {% endwith %}
         </select>
       </label>
@@ -25,6 +28,7 @@
         <header class="pack__head">
           <div class="pack__coins">
             <strong>{{ pk.coins }}</strong> Coins
+            {% if pk.bonus %}<small class="pack__bonus">includes +{{ pk.bonus }}% bonus</small>{% endif %}
           </div>
           <div class="pack__price">
             {% if currency == 'BRL' and pk.price_brl %}R$ {{ pk.price_brl }}{% else %}$ {{ pk.price_usd }}{% endif %}
@@ -39,28 +43,14 @@
 
           {% if PAYPAL_CLIENT_ID %}
             <div class="paypal-wrap" data-pack="{{ pk.id }}"
-                 data-amount="{% if currency == 'BRL' %}{{ pk.price_brl_paypal|default:pk.price_usd }}{% else %}{{ pk.price_usd }}{% endif %}"
+                 data-amount="{% if currency == 'BRL' %}{{ pk.price_brl }}{% else %}{{ pk.price_usd }}{% endif %}"
                  data-currency="{{ currency|default:'USD' }}">
               <div id="paypal-btn-{{ pk.id }}"></div>
             </div>
           {% endif %}
 
-          {% if currency == 'BRL' %}
-            {% if STRIPE_PIX_ENABLED %}
-              <small class="muted center">PIX available after clicking “Checkout”.</small>
-            {% elif PIX_WEBHOOK_ENABLED %}
-              <details class="pix">
-                <summary>Pay with PIX</summary>
-                <div class="pix__box">
-                  {% if PIX_QR_IMAGE %}<img class="pix__qr" src="{{ PIX_QR_IMAGE }}" alt="PIX QR">{% endif %}
-                  <div class="pix__text">
-                    <div><b>PIX Key:</b> <code>{{ PIX_KEY }}</code></div>
-                    <div><b>Amount:</b> R$ {{ pk.price_brl }}</div>
-                    <div class="muted">After paying, paste your transaction ID on your profile.</div>
-                  </div>
-                </div>
-              </details>
-            {% endif %}
+          {% if currency == 'BRL' and MP_PIX_ENABLED and pk.price_brl %}
+            <button class="btn btn--pix pay-pix" data-pack="{{ pk.id }}">Pay with PIX</button>
           {% endif %}
         </footer>
       </article>
@@ -94,44 +84,58 @@
   </section>
 </main>
 
-{% if PIX_WEBHOOK_ENABLED %}
-
+{% if MP_PIX_ENABLED %}
+<div class="pix-modal" id="pixModal" hidden>
+  <div class="pix-modal__box" role="dialog" aria-modal="true" aria-labelledby="pixTitle">
+    <button class="pix-modal__close" type="button" aria-label="Close">&times;</button>
+    <h3 id="pixTitle">Pay with PIX</h3>
+    <p class="pix-modal__amount"></p>
+    <img class="pix-modal__qr" alt="PIX QR code">
+    <label class="pix-modal__label">PIX copia e cola</label>
+    <div class="pix-modal__copyrow">
+      <input class="pix-modal__code" readonly>
+      <button class="btn btn--gold pix-modal__copy" type="button">Copy</button>
+    </div>
+    <p class="pix-modal__status">Waiting for payment&hellip;</p>
+    <p class="muted pix-modal__hint">Open your bank app, scan the code or paste it in PIX "copia e cola". Your coins are added as soon as the payment goes through.</p>
+  </div>
+</div>
 <script>
-async function pixPay(pack){
-  const r = await fetch("{% url 'pix_create' %}", {
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-CSRFToken': (document.querySelector('input[name=csrfmiddlewaretoken]')||{}).value || ''},
-    body: JSON.stringify({ pack })
+(function(){
+  const modal = document.getElementById('pixModal');
+  const csrf = () => { const el = document.querySelector('input[name=csrfmiddlewaretoken]'); return el ? el.value : ''; };
+  let timer = null;
+  function close(){ modal.hidden = true; if (timer) { clearInterval(timer); timer = null; } }
+  modal.querySelector('.pix-modal__close').addEventListener('click', close);
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  modal.querySelector('.pix-modal__copy').addEventListener('click', e => {
+    const input = modal.querySelector('.pix-modal__code');
+    input.select();
+    (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(input.value) : Promise.resolve(document.execCommand('copy')))
+      .then(() => { e.target.textContent = 'Copied!'; setTimeout(() => e.target.textContent = 'Copy', 1500); });
   });
-  const j = await r.json();
-  if(!r.ok){ alert(j.error||'PIX error'); return; }
-
-  // show QR (base64)
-  const box = document.createElement('div');
-  box.className = 'pix-dialog';
-  box.innerHTML = `
-    <div class="panel panel--parchment">
-      <h3>PIX “copia e cola”</h3>
-      ${j.qr_base64 ? `<img src="data:image/png;base64,${j.qr_base64}" alt="PIX QR" style="max-width:280px">` : ''}
-      <textarea readonly style="width:100%;height:120px">${j.emv||''}</textarea>
-      <p class="muted">We’ll auto-deliver coins once payment clears.</p>
-    </div>`;
-  document.body.appendChild(box);
-
-  // poll status (optional UX)
-  const poll = setInterval(async ()=>{
-    const rr = await fetch(j.poll_url);
-    const s = await rr.json();
-    if(s.status === 'paid'){
-      clearInterval(poll);
-      window.location = "{% url 'store_success' %}";
-    }
-  }, 4000);
-}
-
-document.querySelectorAll('.pay-pix').forEach(btn=>{
-  btn.addEventListener('click', ()=> pixPay(btn.dataset.pack));
-});
+  document.querySelectorAll('.pay-pix').forEach(btn => btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const r = await fetch("{% url 'mp_pix_create' %}", { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify({ pack: btn.dataset.pack }) });
+      const d = await r.json();
+      if (!r.ok) { alert(d.error || 'Could not create the PIX charge.'); return; }
+      modal.querySelector('.pix-modal__amount').textContent = d.coins + ' coins - R$ ' + d.amount + ' (valid for ' + d.minutes + ' minutes)';
+      modal.querySelector('.pix-modal__qr').src = 'data:image/png;base64,' + d.qr_image;
+      modal.querySelector('.pix-modal__code').value = d.qr_code;
+      const status = modal.querySelector('.pix-modal__status');
+      status.textContent = 'Waiting for payment…'; status.className = 'pix-modal__status';
+      modal.hidden = false;
+      timer = setInterval(async () => {
+        const s = await (await fetch("{% url 'mp_pix_status' %}?id=" + d.id)).json();
+        if (s.status === 'approved') { status.textContent = 'Paid! ' + d.coins + ' coins were added to your account.'; status.className = 'pix-modal__status is-paid'; clearInterval(timer); timer = null; }
+        else if (s.status === 'cancelled' || s.status === 'rejected' || s.status === 'expired') { status.textContent = 'This PIX code expired. Close and try again.'; status.className = 'pix-modal__status is-bad'; clearInterval(timer); timer = null; }
+      }, 4000);
+    } catch (e) { alert('Could not reach the payment service.'); }
+    finally { btn.disabled = false; }
+  }));
+})();
 </script>
 {% endif %}
 

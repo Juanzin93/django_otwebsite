@@ -1,0 +1,93 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Refining{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Refining</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">REFINING</h3>
+    <p class="muted systems-intro">
+      Refines an <b>equipped</b> weapon, shield, armor, wand or bow from +0 up to +10. Every piece of gear
+      belongs to one of 5 tiers (better gear costs more and risks more) &mdash; a <b>legendary</b> item is
+      always treated as Tier 5 regardless of its base tier. Each attempt consumes a second copy of the same
+      item, a tier-specific refine material, and a tier-specific currency.
+    </p>
+
+    <h4 class="section__title">Outcomes</h4>
+    <ul class="rulelist">
+      <li><b>Success</b> &mdash; the item's level goes up by 1 and its stats improve (weapons: attack &amp;
+          defense, armor: armor, shields: defense, bows: hit chance, wands: damage, plus extra range at
+          certain levels).</li>
+      <li><b>Fail</b> &mdash; the item's level drops by 1 and its stats fall back by the same amount. The
+          item survives.</li>
+      <li><b>Break</b> &mdash; the item's level drops by 1, its stats fall back, <i>and</i> its core stat
+          (attack/armor/defense/hit chance) is halved. The item is renamed "broken &lt;name&gt;".</li>
+    </ul>
+    <p class="muted systems-intro">
+      <b>Protection</b> (optional, paid in store coins) shifts the odds in your favor: +50% success chance
+      (capped at 100%), taken first out of the break chance, then the fail chance.
+    </p>
+    <p class="muted systems-intro">
+      Past <a href="{% url 'systems_profession' 'blacksmith' %}">Blacksmith</a> level 50, a skilled smith
+      also refines better on their own: +1% success chance and &minus;1% break chance for every 4 levels
+      past 50 (up to +12%/&minus;12% at Blacksmith's level 100 cap), stacking with Protection.
+    </p>
+
+    {% for t in tiers %}
+    <div class="rank-section">
+      <span class="rank-badge">T{{ t.tier }}</span>
+      <span class="rank-section__title">Tier {{ t.tier }}</span>
+      <span class="rank-section__meta">
+        refine material: {{ t.refine_item.name }} &middot; currency: {{ t.currency.name }}
+      </span>
+    </div>
+
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr>
+            <th class="num">Level</th>
+            <th class="num">Copies</th>
+            <th class="num">{{ t.refine_item.name|capfirst }}</th>
+            <th class="num">{{ t.currency.name|capfirst }}</th>
+            <th class="num">Success</th>
+            <th class="num">Fail</th>
+            <th class="num">Break</th>
+            <th class="num">Protection</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for lvl in t.levels %}
+          <tr>
+            <td class="num">+{{ lvl.level }}</td>
+            <td class="num">{{ lvl.itemAmount1 }}</td>
+            <td class="num">{{ lvl.itemAmount2 }}</td>
+            <td class="num">{{ lvl.itemAmount3 }}</td>
+            <td class="num">{{ lvl.sucessRate }}%</td>
+            <td class="num">{{ lvl.failRate }}%</td>
+            <td class="num">{{ lvl.breakRate }}%</td>
+            <td class="num">{% if lvl.protectionCost %}{{ lvl.protectionCost }}{% else %}&mdash;{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <details>
+      <summary class="section__title" style="cursor:pointer">Tier {{ t.tier }} equipment ({{ t.equipment|length }})</summary>
+      <div class="materials-list" style="margin:10px 0 22px">
+        {% for eq in t.equipment %}
+        <span class="item-chip">
+          {% if eq.itemId %}<img src="{% static 'assets/img/items/' %}{{ eq.itemId }}.gif" onerror="this.remove()" alt="">{% endif %}
+          {{ eq.name }}
+        </span>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Bots</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<div class="bots-wrap">
+  {% with live_seconds=20 %}{% include "admin/bots/_live.html" %}{% endwith %}
+  <div id="bots-live">
+  <p class="quiet">What every bot is doing, in plain words. Refresh the page to update. Click a name for its full story.
+  {% if not areas_known %}<br>Hunting areas show as numbers until the game server is restarted with the latest build (it then writes what each area is).{% endif %}</p>
+
+  <div class="bots-cards">
+    <div class="bots-card"><b>{{ fleet.online }} / {{ fleet.bots }}</b><span>bots online</span></div>
+    <div class="bots-card"><b>{{ fleet.avg_level }}</b><span>average level</span></div>
+    <div class="bots-card"><b>{{ fleet.kills }}</b><span>monsters killed (last hour)</span></div>
+    <div class="bots-card"><b>{{ fleet.gold }}</b><span>gold looted (last hour)</span></div>
+    <div class="bots-card"><b>{{ fleet.deaths }}</b><span>deaths (last hour)</span></div>
+    <div class="bots-card"><b>{{ fleet.warnings }}</b><span>bots with problems</span></div>
+  </div>
+
+  <p class="bots-filters">
+    Show:
+    <a href="?sort={{ sort }}" class="{% if not show %}on{% endif %}">all</a>
+    <a href="?sort={{ sort }}&show=online" class="{% if show == 'online' %}on{% endif %}">online</a>
+    <a href="?sort={{ sort }}&show=problems" class="{% if show == 'problems' %}on{% endif %}">with problems</a>
+    &nbsp;&nbsp; Sort:
+    <a href="?sort=warnings&show={{ show }}" class="{% if sort == 'warnings' %}on{% endif %}">problems first</a>
+    <a href="?sort=level&show={{ show }}" class="{% if sort == 'level' %}on{% endif %}">level</a>
+    <a href="?sort=name&show={{ show }}" class="{% if sort == 'name' %}on{% endif %}">name</a>
+  </p>
+
+  <table class="bots">
+    <thead><tr><th>Bot</th><th>Level</th><th>Where</th><th>What it's doing</th><th>Last hour</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><span class="dot {% if r.online %}on{% endif %}" title="{% if r.online %}online{% else %}offline{% endif %}"></span><a href="{% url 'bot_detail' r.name %}"><b>{{ r.name }}</b></a><br><span class="quiet">{{ r.vocation_name }}</span></td>
+        <td>{{ r.level }}</td>
+        <td>{{ r.where }}</td>
+        <td><span class="k-{{ r.now_kind }}">{{ r.now_text }}</span> <span class="quiet">{{ r.now_when }}</span>
+          {% for w in r.warnings %}<span class="warn">&#9888; {{ w }}</span>{% endfor %}</td>
+        <td class="quiet">{{ r.hour.kills }} kills, {{ r.hour.gold }} gold{% if r.hour.deaths %}, <span class="k-bad">{{ r.hour.deaths }} death{{ r.hour.deaths|pluralize }}</span>{% endif %}<br>
+          {{ r.hour.arrived }} of {{ r.hour.trips }} trips arrived</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5">No bots found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+</div>
+{% endblock %}

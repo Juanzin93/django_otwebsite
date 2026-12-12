@@ -167,9 +167,9 @@ def guild_list(request):
     order = request.GET.get("order", "name")  # name | members | created
     base = db.run("select", f"""
         SELECT id, name,
-               {bind['g_created']} AS created,
-               {bind['g_desc']} AS description,
-               {bind['g_motd']} AS motd
+               {bind['g_created'] or 'NULL'} AS created,
+               {bind['g_desc'] or 'NULL'} AS description,
+               {bind['g_motd'] or 'NULL'} AS motd
           FROM guilds
          ORDER BY name ASC
     """)

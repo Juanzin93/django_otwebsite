@@ -1,0 +1,69 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Forge{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Forge</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">FORGE</h3>
+    <p class="muted systems-intro">
+      Upgrades a weapon (not ammo) or a piece of armor by fusing two identical copies at the same tier into
+      one higher-tier item. Say <code>!forge</code> while standing in a protection zone to open it.
+    </p>
+
+    <h4 class="section__title">Fusion</h4>
+    <p class="muted systems-intro">
+      Consumes both items (the source is always destroyed) plus dust and gold from your bank balance. Only
+      items you're carrying two of, at the same tier, are offered.
+    </p>
+
+    <div class="forge-rules">
+      <div class="forge-rule"><span class="forge-rule__num">{{ forge.dust_fusion }}</span><span class="forge-rule__label">Dust per attempt</span></div>
+      <div class="forge-rule"><span class="forge-rule__num">{{ forge.chance_base }}%</span><span class="forge-rule__label">Success chance</span></div>
+      <div class="forge-rule"><span class="forge-rule__num">{{ forge.bonus_chance }}%</span><span class="forge-rule__label">Chance of a lucky bonus</span></div>
+      <div class="forge-rule"><span class="forge-rule__num">{{ forge.max_tier }}</span><span class="forge-rule__label">Maximum tier</span></div>
+    </div>
+
+    <div class="systems-table-wrap">
+      <table class="systems-table forge-tier-table">
+        <thead><tr><th>From tier</th><th>To tier</th><th class="num">Gold cost</th></tr></thead>
+        <tbody>
+          {% for price in forge.tier_prices %}
+          <tr><td>{{ forloop.counter0 }}</td><td>{{ forloop.counter }}</td><td class="num">{{ price }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="rulelist">
+      <li>On failure, the target item always loses a tier instead (or is destroyed outright if it was tier 0).</li>
+      <li>A lucky bonus is one of: the dust isn't consumed, the gold isn't consumed, or (on what would have
+          been a destroying failure) the item is spared and stays at its current tier.</li>
+    </ul>
+
+    <h4 class="section__title">Ability Orbs</h4>
+    <p class="muted systems-intro">
+      Each tier a weapon/armor reaches opens one ability slot (tier = slot count, capped at {{ forge.max_tier }}).
+      Use an orb on an <b>unequipped</b> forged item to permanently attach its ability &mdash; there's no random
+      roll, each orb is a fixed, specific bonus.
+    </p>
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead><tr><th>Orb</th><th>Ability</th><th class="num">Bonus</th></tr></thead>
+        <tbody>
+          {% for orb in orbs %}
+          <tr>
+            <td><img src="{% static 'assets/img/items/' %}{{ orb.id }}.gif" onerror="this.remove()" alt="" width="24" height="24" style="image-rendering:pixelated"></td>
+            <td>{{ orb.label|capfirst }}</td>
+            <td class="num">{{ orb.value }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

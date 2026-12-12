@@ -1,0 +1,60 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Gates{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Gates</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">GATES</h3>
+    <p class="muted systems-intro">
+      Tiered instanced dungeons, opened by a Gatekeeper. Each has a fixed party size, a themed monster wave
+      leading to a boss, and a loot table rolled on completion.
+    </p>
+
+    {% for tier, dungeons in tiers %}
+    <div class="rank-section rank-section--{{ tier }}">
+      <span class="rank-badge rank-badge--{{ tier }}">{{ tier }}</span>
+      <span class="rank-section__title">Tier {{ tier }}</span>
+      {% with s=dungeons.0.suggested %}
+      {% if s.level %}<span class="rank-section__meta">suggested level {{ s.level }}, capped at {{ s.cap }}</span>{% endif %}
+      {% endwith %}
+    </div>
+
+    {% for d in dungeons %}
+    <div class="dungeon-card">
+      <div class="dungeon-card__header">
+        <span class="dungeon-card__name">{{ d.name }}</span>
+        <span class="dungeon-card__meta">
+          <span>{{ d.theme|capfirst }}</span>
+          <span>party of {{ d.party_size }}</span>
+          <span>boss: {{ d.boss_name|title }}</span>
+        </span>
+      </div>
+      <div class="loot-grid">
+        {% for r in d.rewards %}
+        {% if r.item_name == "experience" %}
+        <div class="loot-tile loot-tile--xp{% if r.chance == 100 %} loot-tile--guaranteed{% endif %}">
+          <span class="loot-tile__icon">&#10024;</span>
+          <span class="loot-tile__name">{{ r.tooltip|default:"XP" }}</span>
+          <span class="loot-tile__chance">{{ r.chance }}%</span>
+        </div>
+        {% else %}
+        <div class="loot-tile{% if r.chance == 100 %} loot-tile--guaranteed{% elif r.chance <= 5 %} loot-tile--rare{% endif %}">
+          {% if r.id %}
+          <img src="{% static 'assets/img/items/' %}{{ r.id }}.gif" onerror="this.remove()" alt="">
+          {% endif %}
+          <span class="loot-tile__name">{{ r.tooltip|default:r.item_name }}</span>
+          <span class="loot-tile__chance">{{ r.chance }}%</span>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

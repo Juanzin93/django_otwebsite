@@ -1,0 +1,100 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; AI GM</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<style>
+  table.gm { width: 100%; margin-bottom: 8px; }
+  table.gm td, table.gm th { vertical-align: top; }
+  .gm-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .gm-chart svg { width: 100%; height: auto; display: block; }
+  .gm-chart polyline { fill: none; stroke: var(--link-fg, #417690); stroke-width: 1.5; }
+  .gm-chart .range { display: flex; justify-content: space-between; font-size: 11px; color: var(--body-quiet-color); }
+  .lvl { font-size: 11px; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; background: var(--darkened-bg); }
+  .lvl.urgent { background: #ba2121; color: #fff; }
+  .lvl.warn { background: #c88a00; color: #fff; }
+  .state-up { color: #2e9e4f; } .state-down { color: #ba2121; }
+</style>
+<div class="bots-wrap">
+  {% with live_seconds=60 %}{% include "admin/bots/_live.html" %}{% endwith %}
+  <p class="bots-filters">Period:
+    {% for key, label, s in periods %}<a href="?period={{ key }}" class="{% if period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+  </p>
+  <div id="bots-live">
+  <p class="quiet">What the AI GM sees and says. It looks at the server once a minute, starts it when it is down, answers Help
+  questions from its fact sheet, and reports in Discord's #gm-reports.
+  {% if last %}Last look: {{ last_when }}{% if not fresh %} &mdash; <b>more than three minutes ago: is the Discord bot running?</b>{% endif %}.
+  {% else %}<b>No data yet.</b>{% endif %}</p>
+
+  {% if last %}
+  <div class="bots-cards">
+    <div class="bots-card"><b class="{% if last.up %}state-up{% else %}state-down{% endif %}">{% if last.up %}up{% else %}DOWN{% endif %}</b><span>game server now</span></div>
+    <div class="bots-card"><b>{{ uptime_pct }}%</b><span>up in period ({{ down }} min down)</span></div>
+    <div class="bots-card"><b>{{ restarts }}</b><span>restarts in period</span></div>
+    <div class="bots-card"><b>{{ last.players|length }}</b><span>real players online</span></div>
+    <div class="bots-card"><b>{{ last.bots }}</b><span>bots online</span></div>
+    <div class="bots-card"><b>{{ last.mem_mb|floatformat:"0g" }} MB</b><span>memory available</span></div>
+  </div>
+  {% endif %}
+
+  {% if summary %}
+  <div class="bots-box">
+    <h2>Latest daily summary <span class="quiet">({{ summary.when }})</span></h2>
+    {% for line in summary.lines %}<p style="margin:2px 0">{{ line }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="gm-charts">
+    {% for name, c, unit in charts %}
+    <div class="bots-box gm-chart">
+      <h2>{{ name }}{% if c %}: {{ c.last|floatformat:"-2g" }}{{ unit }}{% endif %}</h2>
+      {% if c %}
+      <svg viewBox="0 0 {{ c.width }} {{ c.height }}" preserveAspectRatio="none"><polyline points="{{ c.path }}"/></svg>
+      <div class="range"><span>low {{ c.lo|floatformat:"-2g" }}{{ unit }}</span><span>high {{ c.hi|floatformat:"-2g" }}{{ unit }}</span></div>
+      {% else %}<p class="quiet">Not enough data yet.</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="bots-box">
+    <h2>Real players seen in period</h2>
+    <p>{% for name, level in players_seen %}{{ name }} ({{ level }}){% if not forloop.last %}, {% endif %}{% empty %}<span class="quiet">None.</span>{% endfor %}</p>
+  </div>
+
+  <div class="bots-box">
+    <h2>Alerts and actions</h2>
+    <table class="gm"><thead><tr><th>When</th><th></th><th>What</th></tr></thead><tbody>
+    {% for a in alerts %}<tr><td style="white-space:nowrap">{{ a.when }}</td><td><span class="lvl {{ a.level }}">{{ a.level }}</span></td><td>{{ a.text }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="quiet">Nothing reported in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+
+  <div class="bots-box">
+    <h2>Rule violation reports <span class="quiet">(filed in the game)</span></h2>
+    <table class="gm"><thead><tr><th>When</th><th>Who</th><th>Report</th></tr></thead><tbody>
+    {% for r in reports %}<tr><td style="white-space:nowrap">{{ r.when }}</td><td>{{ r.asker }}</td><td>{{ r.text }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="quiet">No reports in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+
+  <div class="bots-box">
+    <h2>Discord tickets</h2>
+    <table class="gm"><thead><tr><th>When</th><th>#</th><th></th><th>Who</th><th>What</th></tr></thead><tbody>
+    {% for t in tickets %}<tr><td style="white-space:nowrap">{{ t.when }}</td><td>{{ t.number }}</td>
+      <td><span class="lvl {% if t.state == 'open' %}warn{% endif %}">{{ t.state }}</span></td>
+      <td>{{ t.asker }}{% if t.character %} <span class="quiet">({{ t.character }})</span>{% endif %}</td>
+      <td>{% if t.category %}<b>{{ t.category }}:</b> {% endif %}{{ t.text }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="quiet">No tickets in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+
+  <div class="bots-box">
+    <h2>Help questions</h2>
+    <table class="gm"><thead><tr><th>When</th><th>Who</th><th>Question</th><th>GM's answer</th></tr></thead><tbody>
+    {% for h in helps %}<tr><td style="white-space:nowrap">{{ h.when }}</td><td>{{ h.asker }}</td><td>{{ h.text }}</td>
+      <td>{% if not h.answered %}<span class="lvl warn">passed to staff</span> {% endif %}{{ h.answer }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="quiet">No Help questions in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  </div>
+</div>
+{% endblock %}

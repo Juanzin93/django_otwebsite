@@ -1,0 +1,608 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-24 19:39+0000\n"
+"PO-Revision-Date: 2026-09-22 00:00+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: Português <pt@li.org>\n"
+"Language: pt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Hunting Guide"
+msgstr "Guia de Caça"
+
+msgid "Library"
+msgstr "Biblioteca"
+
+msgid "HUNTING GUIDE"
+msgstr "GUIA DE CAÇA"
+
+msgid ""
+"Where to hunt at your level. Every hunting area on the map is listed under the level it suits,\n"
+"      with the monsters you'll meet there and the experience each one gives. Areas are named after the nearest\n"
+"      city; use the coordinates with your minimap. These are suggestions for an average character &mdash; a\n"
+"      strong build can go a bracket higher, a weak one should stay a bracket lower."
+msgstr ""
+"Onde caçar no seu nível. Todas as áreas de caça do mapa estão listadas no "
+"nível que combina com elas, com os monstros que você vai encontrar e a "
+"experiência de cada um. As áreas levam o nome da cidade mais próxima; use as"
+" coordenadas no minimapa. São sugestões para um personagem médio &mdash; uma"
+" build forte pode subir uma faixa, uma fraca deve ficar uma faixa abaixo."
+
+#, python-format
+msgid "Levels %(lo)s&ndash;%(hi)s"
+msgstr "Níveis %(lo)s&ndash;%(hi)s"
+
+#, python-format
+msgid "Level %(lo)s+"
+msgstr "Nível %(lo)s+"
+
+msgid "Suggested level"
+msgstr "Nível sugerido"
+
+msgid "Near"
+msgstr "Perto de"
+
+msgid "Coordinates"
+msgstr "Coordenadas"
+
+msgid "Monsters (experience)"
+msgstr "Monstros (experiência)"
+
+msgid "Premium"
+msgstr "Premium"
+
+#, python-format
+msgid "Showing the %(shown)s gentlest of %(total)s areas in this bracket."
+msgstr ""
+"Mostrando as %(shown)s áreas mais tranquilas de %(total)s nesta faixa."
+
+msgid "Gates"
+msgstr "Gates"
+
+msgid ""
+"Instanced dungeons for parties, scaled by rank. Full details, monsters and "
+"loot are on the"
+msgstr ""
+"Dungeons instanciadas para grupos, escaladas por rank. Detalhes completos, "
+"monstros e loot estão na"
+
+msgid "Gates page"
+msgstr "página de Gates"
+
+msgid "Rank"
+msgstr "Rank"
+
+msgid "Dungeons"
+msgstr "Dungeons"
+
+msgid "Quests and tasks"
+msgstr "Quests e tarefas"
+
+msgid ""
+"Quests on this server are hidden treasure and unlock chests rather than a tracked journal, so there\n"
+"      is no automatic list to publish yet. Ask in the help channel, or check the other pages under Systems for the\n"
+"      crafting, farming and dungeon activities that give you something to work toward."
+msgstr ""
+"As quests neste servidor são tesouros escondidos e baús de desbloqueio, não "
+"um diário com registro, então ainda não há uma lista automática para "
+"publicar. Pergunte no canal de ajuda, ou veja as outras páginas em Sistemas "
+"para as atividades de crafting, farming e dungeons que dão algo pelo que "
+"trabalhar."
+
+msgid "News Ticker"
+msgstr "Notícias em Destaque"
+
+msgid "MENU"
+msgstr "MENU"
+
+msgid "News"
+msgstr "Notícias"
+
+msgid "Home"
+msgstr "Início"
+
+msgid "News Archive"
+msgstr "Arquivo de Notícias"
+
+msgid "Rules"
+msgstr "Regras"
+
+msgid "Account"
+msgstr "Conta"
+
+msgid "Manage Account"
+msgstr "Gerenciar Conta"
+
+msgid "Change Password"
+msgstr "Alterar Senha"
+
+msgid "Logout"
+msgstr "Sair"
+
+msgid "Create Account"
+msgstr "Criar Conta"
+
+msgid "Lost Account"
+msgstr "Conta Perdida"
+
+msgid "Community"
+msgstr "Comunidade"
+
+msgid "Search Character"
+msgstr "Buscar Personagem"
+
+msgid "Online"
+msgstr "Online"
+
+msgid "Highscores"
+msgstr "Recordes"
+
+msgid "Last Kills"
+msgstr "Últimas Mortes"
+
+msgid "Houses"
+msgstr "Casas"
+
+msgid "Guilds"
+msgstr "Guildas"
+
+msgid "Bans"
+msgstr "Banimentos"
+
+msgid "Team"
+msgstr "Equipe"
+
+msgid "Commands"
+msgstr "Comandos"
+
+msgid "Server Info"
+msgstr "Informações do Servidor"
+
+msgid "Gallery"
+msgstr "Galeria"
+
+msgid "Systems"
+msgstr "Sistemas"
+
+msgid "Overview"
+msgstr "Visão Geral"
+
+msgid "Blacksmith"
+msgstr "Ferreiro"
+
+msgid "Cooking"
+msgstr "Culinária"
+
+msgid "Tailoring"
+msgstr "Alfaiataria"
+
+msgid "Alchemy"
+msgstr "Alquimia"
+
+msgid "Farming"
+msgstr "Agricultura"
+
+msgid "Forge"
+msgstr "Forja"
+
+msgid "Refining"
+msgstr "Refino"
+
+msgid "Player Shop"
+msgstr "Loja de Jogador"
+
+msgid "Shop"
+msgstr "Loja"
+
+msgid "Donate"
+msgstr "Doar"
+
+msgid "Char Bazaar"
+msgstr "Bazar de Personagens"
+
+msgid "Download Client"
+msgstr "Baixar Cliente"
+
+msgid "Download latest client"
+msgstr "Baixe a versão mais recente do cliente"
+
+msgid "QUICK LOGIN"
+msgstr "LOGIN RÁPIDO"
+
+#, python-format
+msgid "Welcome, <b>%(user_name)s</b>"
+msgstr "Bem-vindo, <b>%(user_name)s</b>"
+
+msgid "Account number"
+msgstr "Número da conta"
+
+msgid "Password"
+msgstr "Senha"
+
+msgid "Log in"
+msgstr "Entrar"
+
+msgid "Register"
+msgstr "Registrar"
+
+msgid "Lost Account?"
+msgstr "Conta perdida?"
+
+msgid "GALLERY"
+msgstr "GALERIA"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Next"
+msgstr "Próximo"
+
+msgid "SERVER INFO"
+msgstr "INFORMAÇÕES DO SERVIDOR"
+
+msgid "Status:"
+msgstr "Status:"
+
+msgid "Players:"
+msgstr "Jogadores:"
+
+msgid "Record:"
+msgstr "Recorde:"
+
+msgid "Server Information"
+msgstr "Informações do Servidor"
+
+msgid "CHAR MARKET"
+msgstr "MERCADO DE PERSONAGENS"
+
+msgid "No characters for sale."
+msgstr "Nenhum personagem à venda."
+
+msgid "POWER GAMERS"
+msgstr "JOGADORES DE ELITE"
+
+msgid "MOST ONLINE"
+msgstr "MAIS TEMPO ONLINE"
+
+msgid "SYSTEMS"
+msgstr "SISTEMAS"
+
+msgid ""
+"Reference pages for Bestserverretro's custom systems — recipes, requirements"
+" and rewards, pulled directly from the live server data."
+msgstr ""
+"Páginas de referência para os sistemas personalizados do Bestserverretro — "
+"receitas, requisitos e recompensas, obtidos diretamente dos dados reais do "
+"servidor."
+
+msgid "Smelt ore into bars, forge weapons at the anvil."
+msgstr "Funda minério em barras, forje armas na bigorna."
+
+msgid ""
+"Level 1-100 dishes across 5 oven ranks: buffs, seasonings and farm-fresh "
+"ingredients."
+msgstr ""
+"Pratos de nível 1 a 100 em 5 níveis de forno: bônus, temperos e ingredientes"
+" fresquinhos da colheita."
+
+msgid ""
+"Wool, cotton &amp; hide into cloth, leather, garments and armor at the "
+"dresser."
+msgstr ""
+"Lã, algodão e couro viram tecido, couro curtido, roupas e armaduras na "
+"cômoda."
+
+msgid "Brew potions, elixirs and tonics at the cauldron."
+msgstr "Prepare poções, elixires e tônicos no caldeirão."
+
+msgid ""
+"Plant seed bags on dirt, let them grow, harvest ingredients for cooking and "
+"tailoring."
+msgstr ""
+"Plante sacos de sementes na terra, deixe-as crescer e colha ingredientes "
+"para culinária e alfaiataria."
+
+msgid "Fuse matching weapons/armor into higher tiers."
+msgstr "Funda armas/armaduras iguais para criar tiers superiores."
+
+msgid "Tiered instanced dungeons with a boss and loot table."
+msgstr "Masmorras instanciadas por nível, com chefe e tabela de itens."
+
+msgid "Upgrade equipped gear from +0 to +10, at a risk."
+msgstr "Aprimore equipamentos equipados de +0 a +10, com risco."
+
+msgid "Sell straight from your character, online or offline."
+msgstr "Venda diretamente pelo seu personagem, online ou offline."
+
+msgid "PLAYER SHOP"
+msgstr "LOJA DE JOGADOR"
+
+msgid ""
+"Sell straight from your own character instead of standing in a trade channel &mdash; drag items into\n"
+"      your shop, set a price per unit, and other players buy directly from you while you're standing right\n"
+"      there (or safely offline). No crafting station or vocation requirement; every account can run one."
+msgstr ""
+"Venda diretamente pelo seu próprio personagem, sem precisar ficar em um "
+"canal de troca &mdash; arraste itens para a sua loja, defina um preço por "
+"unidade, e outros jogadores compram diretamente de você enquanto estiver lá "
+"(ou com segurança offline). Não é preciso estação de crafting nem vocação "
+"específica; qualquer conta pode abrir uma."
+
+msgid "Setting up your shop"
+msgstr "Configurando sua loja"
+
+#, python-format
+msgid ""
+"Stand in a <b>protection zone</b> (a temple, depot, or any other safe-zone tile) and say\n"
+"          <code>%(shop_words)s</code> to open your shop panel."
+msgstr ""
+"Fique em uma <b>zona de proteção</b> (um templo, depósito ou qualquer outro "
+"terreno seguro) e digite <code>%(shop_words)s</code> para abrir o painel da "
+"sua loja."
+
+msgid ""
+"<b>Drag items in</b> to list them, and set each one's price in gold. Stackable items can be\n"
+"          listed in any quantity; equipment and other unique items are listed one at a time, keeping\n"
+"          their exact charges and stats &mdash; a listed rune stack or an enchanted weapon comes back\n"
+"          exactly as it went in, not a plain default copy."
+msgstr ""
+"<b>Arraste itens para dentro</b> para colocá-los à venda e defina o preço de"
+" cada um em gold. Itens empilháveis podem ser listados em qualquer "
+"quantidade; equipamentos e outros itens únicos são listados um de cada vez, "
+"mantendo exatamente suas cargas e atributos &mdash; uma pilha de runas ou "
+"uma arma encantada listada volta exatamente como entrou, e não uma cópia "
+"padrão."
+
+msgid ""
+"Optionally set a short <b>description</b>, shown as a floating label above your character so\n"
+"          passersby can see what you're selling without opening the shop."
+msgstr ""
+"Opcionalmente, defina uma <b>descrição</b> curta, exibida como um rótulo "
+"flutuante acima do seu personagem para que quem passe possa ver o que você "
+"está vendendo sem abrir a loja."
+
+msgid ""
+"Click <b>Start</b>. Your shop stays open as long as you're logged in (or offline-shopping, see\n"
+"          below) and has at least one item listed. <b>Stop</b> at any time to pause it; your items and\n"
+"          prices are kept, ready to relist."
+msgstr ""
+"Clique em <b>Start</b>. Sua loja fica aberta enquanto você estiver conectado"
+" (ou em modo de venda offline, veja abaixo) e tiver ao menos um item "
+"listado. Clique em <b>Stop</b> a qualquer momento para pausá-la; seus itens "
+"e preços são mantidos, prontos para listar novamente."
+
+msgid ""
+"Items you list are held safely the moment you add them &mdash; they leave your inventory\n"
+"      immediately, the same way the market's own escrow works, so a sale always completes correctly even\n"
+"      if you're not online to see it happen. Pulling a listing back out (or stopping and removing it)\n"
+"      returns the exact item, unchanged."
+msgstr ""
+"Os itens que você lista ficam guardados com segurança assim que são "
+"adicionados &mdash; eles saem do seu inventário imediatamente, da mesma "
+"forma que funciona o sistema de custódia do mercado, então uma venda sempre "
+"se completa corretamente mesmo que você não esteja online para ver. Retirar "
+"um item da loja (ou parar e removê-lo) devolve exatamente o mesmo item, sem "
+"alterações."
+
+msgid "Buying from someone else's shop"
+msgstr "Comprando na loja de outro jogador"
+
+msgid ""
+"Right-click a player with an active shop (their floating label shows they have one open) and\n"
+"          choose <b>Browse Shop</b>. You need to be within a couple of tiles of them."
+msgstr ""
+"Clique com o botão direito em um jogador com uma loja ativa (o rótulo "
+"flutuante mostra que ele tem uma aberta) e escolha <b>Browse Shop</b>. Você "
+"precisa estar a poucos quadrados de distância dele."
+
+msgid ""
+"Pick an item, choose how many to buy, and confirm. The gold comes out of your <b>bank\n"
+"          balance</b>, not your carried inventory &mdash; make sure you have enough deposited."
+msgstr ""
+"Escolha um item, defina quantos quer comprar e confirme. O gold sai do seu "
+"<b>saldo bancário</b>, não do que você carrega no inventário &mdash; "
+"certifique-se de ter o suficiente depositado."
+
+msgid ""
+"You can't buy from your own shop, and a listing that's sold out or been pulled is simply no\n"
+"          longer available."
+msgstr ""
+"Você não pode comprar da sua própria loja, e um item esgotado ou retirado "
+"simplesmente deixa de estar disponível."
+
+msgid ""
+"The seller's own shop panel and sale history update automatically once you buy, whether\n"
+"          they're online to see it or not."
+msgstr ""
+"O painel da loja e o histórico de vendas do vendedor são atualizados "
+"automaticamente assim que você compra, esteja ele online para ver ou não."
+
+msgid "Shopping while offline"
+msgstr "Vendendo offline"
+
+#, python-format
+msgid ""
+"Once your shop is <b>active</b> (started, see above), open your own shop panel and click\n"
+"      <b>Idle Shop</b> to safely close your client while your character stays in the world with your shop\n"
+"      still running &mdash; the button is just a shortcut for saying <code>%(offline_words)s</code>, which\n"
+"      works the same way if you'd rather type it directly. There's no time limit &mdash; you stay\n"
+"      \"open for business\" until every listing sells out (at which point you're logged out automatically)\n"
+"      or the server restarts, which always logs out anyone shopping offline."
+msgstr ""
+"Assim que sua loja estiver <b>ativa</b> (iniciada, veja acima), abra o "
+"painel da sua loja e clique em <b>Idle Shop</b> para fechar o cliente com "
+"segurança enquanto seu personagem permanece no mundo com a loja funcionando "
+"&mdash; o botão é apenas um atalho para digitar "
+"<code>%(offline_words)s</code>, que funciona da mesma forma se você preferir"
+" digitar diretamente. Não há limite de tempo &mdash; você fica \"aberto para"
+" negócios\" até que todos os itens sejam vendidos (momento em que você é "
+"desconectado automaticamente) ou até o servidor reiniciar, o que sempre "
+"desconecta quem está vendendo offline."
+
+msgid "Fee"
+msgstr "Taxa"
+
+#, python-format
+msgid ""
+"Your shop panel shows a listing fee, currently set to "
+"<b>%(fee_percent)s%%</b>."
+msgstr ""
+"O painel da sua loja mostra uma taxa de listagem, atualmente definida em "
+"<b>%(fee_percent)s%%</b>."
+
+msgid "Download"
+msgstr "Baixar"
+
+msgid "DOWNLOAD THE CLIENT"
+msgstr "BAIXAR O CLIENTE"
+
+msgid ""
+"One file, nothing to install. It keeps itself up to date every time you "
+"start it."
+msgstr ""
+"Um único arquivo, nada para instalar. Ele se atualiza sozinho toda vez que "
+"você o abre."
+
+msgid "Download for Windows"
+msgstr "Baixar para Windows"
+
+msgid "File"
+msgstr "Arquivo"
+
+msgid "Last updated"
+msgstr "Última atualização"
+
+msgid "How to play"
+msgstr "Como jogar"
+
+msgid ""
+"Download the file and save it anywhere you like, for example your Desktop."
+msgstr "Baixe o arquivo e salve onde quiser, por exemplo na Área de Trabalho."
+
+msgid ""
+"Run it. The first start takes a few extra seconds while the client sets "
+"itself up."
+msgstr ""
+"Execute-o. A primeira abertura demora alguns segundos a mais enquanto o "
+"cliente se prepara."
+
+msgid "Log in with your account and pick a character."
+msgstr "Entre com sua conta e escolha um personagem."
+
+msgid "Good to know"
+msgstr "Bom saber"
+
+msgid ""
+"Windows may say the app is from an unknown publisher (\"Windows protected "
+"your PC\"). Click \"More info\" and then \"Run anyway\"."
+msgstr ""
+"O Windows pode avisar que o app é de um editor desconhecido (\"O Windows "
+"protegeu seu PC\"). Clique em \"Mais informações\" e depois em \"Executar "
+"assim mesmo\"."
+
+msgid ""
+"The client stores its files in your user profile, so it does not need "
+"administrator rights."
+msgstr ""
+"O cliente guarda seus arquivos no seu perfil de usuário, então não precisa "
+"de direitos de administrador."
+
+msgid ""
+"Updates are downloaded automatically when you start the client. Do not close"
+" it while it says it is updating."
+msgstr ""
+"As atualizações são baixadas automaticamente ao abrir o cliente. Não o feche"
+" enquanto estiver atualizando."
+
+msgid "Windows 10 or 11, 64-bit, with a graphics card that supports OpenGL."
+msgstr "Windows 10 ou 11, 64 bits, com placa de vídeo compatível com OpenGL."
+
+msgid ""
+"The client download is not available right now. Please check back soon."
+msgstr "O download do cliente não está disponível no momento. Volte em breve."
+
+msgid ""
+"Game won't start, or you only see a black screen? Try the DirectX version. "
+"It works the same but uses a different graphics path that suits some "
+"computers better."
+msgstr ""
+"O jogo não abre ou só aparece uma tela preta? Tente a versão DirectX. "
+"Funciona igual, mas usa outro caminho gráfico que combina melhor com alguns "
+"computadores."
+
+msgid "Download DirectX version"
+msgstr "Baixar versão DirectX"
+
+#: pages/templates/pages/download.html
+msgid ""
+"The launcher installs the game in your user folder, keeps it up to date, and"
+" shows what it is doing on the first start, so you never sit in front of a "
+"blank screen."
+msgstr ""
+"O launcher instala o jogo na sua pasta de usuário, mantém tudo atualizado e "
+"mostra o que está fazendo na primeira inicialização, então você nunca fica "
+"olhando para uma tela em branco."
+
+#: pages/templates/pages/download.html
+msgid "Download the launcher"
+msgstr "Baixar o launcher"
+
+#: pages/templates/pages/download.html
+msgid "Recommended. Run it and press PLAY."
+msgstr "Recomendado. Abra e clique em PLAY."
+
+#: pages/templates/pages/download.html
+msgid "Or download the game directly"
+msgstr "Ou baixe o jogo diretamente"
+
+#: pages/templates/pages/download.html
+msgid ""
+"Run it. The first start takes up to a minute while the client sets itself "
+"up, and the window can stay blank until it is done. The launcher shows this "
+"as a progress bar."
+msgstr ""
+"Abra o arquivo. A primeira inicialização leva até um minuto enquanto o "
+"cliente se prepara, e a janela pode ficar em branco até terminar. O launcher"
+" mostra isso como uma barra de progresso."
+
+#: pages/templates/pages/download.html
+msgid ""
+"Download the launcher and save it anywhere you like, for example your "
+"Desktop."
+msgstr ""
+"Baixe o launcher e salve onde quiser, por exemplo na Área de Trabalho."
+
+#: pages/templates/pages/download.html
+msgid ""
+"Run it and press PLAY. The first start takes up to a minute while the game "
+"sets itself up; the launcher shows the progress."
+msgstr ""
+"Abra-o e clique em PLAY. A primeira inicialização leva até um minuto "
+"enquanto o jogo se prepara; o launcher mostra o progresso."
+
+#: pages/templates/pages/download.html
+msgid ""
+"The launcher keeps itself and the game up to date. Do not close it while it "
+"says it is updating."
+msgstr ""
+"O launcher mantém a si mesmo e o jogo atualizados. Não o feche enquanto ele "
+"diz que está atualizando."
+
+#: pages/templates/pages/download.html
+msgid ""
+"Game shows a black screen or won't start? Tick \"Compatibility mode "
+"(DirectX)\" in the launcher and press PLAY again."
+msgstr ""
+"O jogo mostra tela preta ou não inicia? Marque \"Compatibility mode "
+"(DirectX)\" no launcher e clique em PLAY novamente."

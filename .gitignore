@@ -24,3 +24,11 @@ otserver/.env
 .DS_Store
 Thumbs.db
 EOF
+# backups, local data and media: never commit
+*.bak*
+*.before_*
+.env*
+!.env.example
+otserver/cache/
+*.pickle
+*.mp4

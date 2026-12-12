@@ -1,0 +1,1 @@
+<form method="post" style="display:inline" onsubmit="return confirm('Drop this and never try it again?')">{% csrf_token %}<input type="hidden" name="id" value="{{ id }}"><button name="do" value="veto" class="button">Veto</button></form>

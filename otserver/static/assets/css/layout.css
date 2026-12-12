@@ -57,7 +57,17 @@
 .ticker__marquee{
     overflow:hidden;
     white-space:nowrap;
-    color:#cfc8b3
+    color:#cfc8b3;
+    /* .ticker__track is a flex row, and a flex item's default min-width is
+       "auto" -- with nowrap text inside, that means this item refuses to
+       shrink below its own text's full natural width, so it never actually
+       gets clipped down to the track's real visible width. The child span's
+       "padding-left:100%" scroll trick below then measures against that
+       wrong (too-narrow) width, so the text starts already partway across
+       instead of off-screen at the right. flex:1 + min-width:0 force it to
+       the track's actual available width instead. */
+    flex:1;
+    min-width:0
 }
 .ticker__marquee span{
     display:inline-block;

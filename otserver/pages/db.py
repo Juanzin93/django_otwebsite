@@ -21,90 +21,6 @@ OT_DB_ALIAS: str = getattr(settings, "OT_DB_ALIAS", "retrowar")
 def _now() -> int:
     return int(time.time())
 
-def wallet_ensure(self, account_id: int) -> None:
-    now = _now()
-    self.run("execute",
-        "INSERT INTO coins_wallet (account_id,balance,created_at,updated_at) "
-        "VALUES (%s,0,%s,%s) ON DUPLICATE KEY UPDATE updated_at=VALUES(updated_at)",
-        [account_id, now, now])
-
-def wallet_balance(self, account_id: int) -> int:
-    row = self.run("select_one", "SELECT balance FROM coins_wallet WHERE account_id=%s", [account_id])
-    if not row:
-        return 0
-    return int(row["balance"])
-
-def wallet_delta(self, account_id: int, delta: int, kind: str, ref: str = None, note: str = None) -> None:
-    """Atomic balance update with ledger row."""
-    now = _now()
-    with self.atomic():
-        self.wallet_ensure(account_id)
-        # Update balance
-        self.run("execute",
-            "UPDATE coins_wallet SET balance=balance+%s, updated_at=%s WHERE account_id=%s",
-            [delta, now, account_id])
-        # Ledger row
-        self.run("execute",
-            "INSERT INTO coins_ledger (account_id, delta, kind, ref, note, created_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s)",
-            [account_id, delta, kind, ref, note, now])
-
-def hold_create(self, offer_id: int, account_id: int, amount: int) -> int:
-    """Create an active hold: debit coins from bidder and park them on the offer."""
-    now = _now()
-    ref = f"offer:{offer_id}"
-    with self.atomic():
-        bal = self.wallet_balance(account_id)
-        if bal < amount:
-            raise ValueError("Insufficient coins")
-        # debit
-        self.wallet_delta(account_id, -int(amount), "hold", ref=ref)
-        # create hold
-        self.run("execute",
-            "INSERT INTO bazaar_holds (offer_id, account_id, amount, active, created_at) "
-            "VALUES (%s,%s,%s,1,%s)", [offer_id, account_id, amount, now])
-        # return new id
-        row = self.run("select_one", "SELECT LAST_INSERT_ID() AS id", [])
-        return int(row["id"])
-
-def hold_get_active(self, offer_id: int):
-    return self.run("select_one",
-        "SELECT * FROM bazaar_holds WHERE offer_id=%s AND active=1", [offer_id])
-
-def hold_release(self, hold_id: int) -> None:
-    """Release an active hold back to the bidder."""
-    now = _now()
-    hold = self.run("select_one", "SELECT * FROM bazaar_holds WHERE id=%s AND active=1", [hold_id])
-    if not hold:  # nothing to do
-        return
-    ref = f"offer:{hold['offer_id']}"
-    with self.atomic():
-        # mark inactive
-        self.run("execute", "UPDATE bazaar_holds SET active=0, released_at=%s WHERE id=%s", [now, hold_id])
-        # refund
-        self.wallet_delta(hold["account_id"], int(hold["amount"]), "release", ref=ref)
-
-def hold_settle_to_seller(self, hold_id: int, seller_account_id: int, *, fee_bps: int = 0, fee_account_id: int = 1) -> None:
-    """
-    Move the held amount to the seller (minus fee). Marks hold inactive.
-    fee_bps = basis points (100 = 1%).
-    """
-    now = _now()
-    hold = self.run("select_one", "SELECT * FROM bazaar_holds WHERE id=%s AND active=1", [hold_id])
-    if not hold:
-        return
-    amount = int(hold["amount"])
-    fee = (amount * int(fee_bps)) // 10_000 if fee_bps > 0 else 0
-    net = amount - fee
-    ref = f"offer:{hold['offer_id']}"
-    with self.atomic():
-        # deactivate hold
-        self.run("execute", "UPDATE bazaar_holds SET active=0, released_at=%s WHERE id=%s", [now, hold_id])
-        # settle to seller
-        self.wallet_delta(seller_account_id, net, "settle", ref=ref)
-        if fee > 0:
-            self.wallet_delta(fee_account_id, fee, "fee", ref=ref)
-
 def _rows_as_dicts(cur) -> List[Dict[str, Any]]:
     cols = [c[0] for c in (cur.description or [])]
     return [dict(zip(cols, row)) for row in cur.fetchall()]
@@ -197,6 +113,93 @@ class DB:
     def atomic(self):
         with transaction.atomic(using=self.alias):
             yield self
+
+    # ---------- coin wallet / bazaar holds ----------
+
+    # The bazaar's coins are the account's coins (accounts.coins) -- the same
+    # balance donations credit and the game's shop spends. (They used to live
+    # in a separate coins_wallet table that nothing ever paid into, so coins
+    # bought with a donation couldn't be used here.)
+
+    def wallet_ensure(self, account_id: int) -> None:
+        pass  # every account already has its coins column
+
+    def wallet_balance(self, account_id: int) -> int:
+        row = self.run("select_one", "SELECT coins FROM accounts WHERE id=%s", [account_id])
+        if not row:
+            return 0
+        return int(row["coins"] or 0)
+
+    def wallet_delta(self, account_id: int, delta: int, kind: str, ref: str = None, note: str = None) -> None:
+        """Atomic balance update with ledger row."""
+        now = _now()
+        with self.atomic():
+            self.wallet_ensure(account_id)
+            # Update balance
+            self.run("execute",
+                "UPDATE accounts SET coins=COALESCE(coins,0)+%s WHERE id=%s",
+                [delta, account_id])
+            # Ledger row
+            self.run("execute",
+                "INSERT INTO coins_ledger (account_id, delta, kind, ref, note, created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                [account_id, delta, kind, ref, note, now])
+
+    def hold_create(self, offer_id: int, account_id: int, amount: int) -> int:
+        """Create an active hold: debit coins from bidder and park them on the offer."""
+        now = _now()
+        ref = f"offer:{offer_id}"
+        with self.atomic():
+            bal = self.wallet_balance(account_id)
+            if bal < amount:
+                raise ValueError("Insufficient coins")
+            # debit
+            self.wallet_delta(account_id, -int(amount), "hold", ref=ref)
+            # create hold
+            self.run("execute",
+                "INSERT INTO bazaar_holds (offer_id, account_id, amount, active, created_at) "
+                "VALUES (%s,%s,%s,1,%s)", [offer_id, account_id, amount, now])
+            # return new id
+            row = self.run("select_one", "SELECT LAST_INSERT_ID() AS id", [])
+            return int(row["id"])
+
+    def hold_get_active(self, offer_id: int):
+        return self.run("select_one",
+            "SELECT * FROM bazaar_holds WHERE offer_id=%s AND active=1", [offer_id])
+
+    def hold_release(self, hold_id: int) -> None:
+        """Release an active hold back to the bidder."""
+        now = _now()
+        hold = self.run("select_one", "SELECT * FROM bazaar_holds WHERE id=%s AND active=1", [hold_id])
+        if not hold:  # nothing to do
+            return
+        ref = f"offer:{hold['offer_id']}"
+        with self.atomic():
+            # mark inactive
+            self.run("execute", "UPDATE bazaar_holds SET active=0, released_at=%s WHERE id=%s", [now, hold_id])
+            # refund
+            self.wallet_delta(hold["account_id"], int(hold["amount"]), "release", ref=ref)
+
+    def hold_settle_to_seller(self, hold_id: int, seller_account_id: int, *, fee_bps: int = 0, fee_account_id: int = 1) -> None:
+        """
+        Move the held amount to the seller (minus fee). Marks hold inactive.
+        fee_bps = basis points (100 = 1%).
+        """
+        now = _now()
+        hold = self.run("select_one", "SELECT * FROM bazaar_holds WHERE id=%s AND active=1", [hold_id])
+        if not hold:
+            return
+        amount = int(hold["amount"])
+        fee = (amount * int(fee_bps)) // 10_000 if fee_bps > 0 else 0
+        net = amount - fee
+        ref = f"offer:{hold['offer_id']}"
+        with self.atomic():
+            # deactivate hold
+            self.run("execute", "UPDATE bazaar_holds SET active=0, released_at=%s WHERE id=%s", [now, hold_id])
+            # settle to seller
+            self.wallet_delta(seller_account_id, net, "settle", ref=ref)
+            if fee > 0:
+                self.wallet_delta(fee_account_id, fee, "fee", ref=ref)
 
     # ---------- public: single entrypoint ----------
 
@@ -486,79 +489,3 @@ class DB:
             else:
                 parts.append(f"{key} = %s"); args.append(val)
         return " AND ".join(parts) if parts else "1=1", args
-
-    def _detect_premium_schema(self):
-        """
-        Detect where premium is stored.
-        Returns one of:
-        {"table": "accounts", "mode": "days", "col": "premdays"}
-        {"table": "accounts", "mode": "until", "col": "premend"}  # unix int or datetime
-        {"table": "accounts", "mode": "until_dt", "col": "premium_ends_at"}  # datetime
-        {"table": "players",  "mode": "days", "col": "premdays"}  # very old schemas
-        or None if nothing found.
-        """
-        def columns(t): 
-            try: return set(self._columns(t))
-            except Exception: return set()
-
-        # Preferred: accounts.* first
-        if "accounts" in (self._table_exists("accounts") and ["accounts"] or []):
-            cols = columns("accounts")
-            if "premdays" in cols:
-                return {"table": "accounts", "mode": "days", "col": "premdays"}
-            # some forks: premend int(11) unix seconds
-            if "premend" in cols:
-                # we won’t over-detect datatype—handle both int/datetime in logic
-                return {"table": "accounts", "mode": "until", "col": "premend"}
-            if "premium_ends_at" in cols:
-                return {"table": "accounts", "mode": "until_dt", "col": "premium_ends_at"}
-
-        # Fallback: players.premdays (very old)
-        if "players" in (self._table_exists("players") and ["players"] or []):
-            cols = columns("players")
-            if "premdays" in cols and "account_id" in cols:
-                return {"table": "players", "mode": "days", "col": "premdays"}
-
-        return None
-
-
-    def grant_premium_days(self, account_id: int, days: int) -> int:
-        """
-        Grants `days` of premium to an account, supporting multiple schemas.
-        Returns the number of rows updated.
-        """
-        schema = self._detect_premium_schema()
-        if not schema or days <= 0:
-            return 0
-
-        t, mode, col = schema["table"], schema["mode"], schema["col"]
-
-        if t == "accounts":
-            if mode == "days":
-                # Simple counter
-                return self.run("execute",
-                    f"UPDATE accounts SET {col} = COALESCE({col},0) + %s WHERE id = %s",
-                    [int(days), int(account_id)]
-                )
-            elif mode in ("until", "until_dt"):
-                # Extend end-time: end = GREATEST(current_end, NOW) + INTERVAL days DAY
-                # Handle unix-int or datetime in one shot by normalizing to datetime in SQL.
-                # Try to detect int vs datetime by information_schema—keep it simple with SQL:
-                # CASE WHEN looks like a unix int -> FROM_UNIXTIME(col) else treat as datetime.
-                return self.run("execute", f"""
-                    UPDATE accounts
-                    SET {col} = (
-                            CASE
-                            WHEN {col} IS NULL THEN DATE_ADD(CURRENT_TIMESTAMP, INTERVAL %s DAY)
-                            WHEN {col} > FROM_UNIXTIME(0) THEN DATE_ADD({col}, INTERVAL %s DAY)
-                            ELSE DATE_ADD(FROM_UNIXTIME({col}), INTERVAL %s DAY)
-                            END
-                    )
-                    WHERE id = %s
-                """, [days, days, days, int(account_id)])
-        else:
-            # players.premdays for all characters in this account
-            return self.run("execute",
-                f"UPDATE players SET {col} = COALESCE({col},0) + %s WHERE account_id = %s",
-                [int(days), int(account_id)]
-            )

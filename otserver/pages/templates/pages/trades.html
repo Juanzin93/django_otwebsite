@@ -1,0 +1,57 @@
+{% extends "pages/index.html" %}
+{% block title %}My Trades{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">MY TRADES</h3>
+    <p class="muted">Characters paid directly between players (Zelle, Cash App, Venmo, PayPal, Pix...). The character stays locked
+      until the seller confirms the money arrived. If something goes wrong, report it here and open a ticket in #support on Discord.</p>
+
+    {% for t in trades %}
+      <div class="panel" style="margin:10px 0;">
+        <p><b>{{ t.player_name }}</b> &middot; {{ t.symbol }} {{ t.price }} by <b>{{ t.method_name }}</b> &middot;
+          you are the <b>{{ t.role }}</b> &middot; status: <b>{{ t.status }}</b></p>
+
+        {% if t.role == "buyer" and t.status == "reserved" %}
+          <p>Pay <b>{{ t.symbol }} {{ t.price }}</b> by <b>{{ t.method_name }}</b> to: <code style="user-select:all">{{ t.handle }}</code></p>
+          {% if t.contact %}<p class="muted">Seller's contact (send them your receipt):
+            {% for c in t.contact %}<b>{{ c.kind }}</b> {{ c.value }}{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>{% endif %}
+          <p class="muted">You have <b>{{ t.minutes_left }} minutes</b>. Pay first, then press "I've paid".</p>
+          <form method="post" action="{% url 'p2p_paid' t.id %}" style="display:flex; gap:8px; flex-wrap:wrap;">{% csrf_token %}
+            <input class="input" name="note" placeholder="Reference / last digits of the payment (optional)" style="flex:1; min-width:220px;">
+            <button class="btn btn--blue" type="submit">I've paid</button>
+          </form>
+          <form method="post" action="{% url 'p2p_cancel' t.id %}" style="margin-top:6px;">{% csrf_token %}
+            <button class="btn btn--gold" type="submit">Cancel</button>
+          </form>
+        {% elif t.role == "buyer" and t.status == "paid" %}
+          <p>Waiting for the seller to confirm (up to {{ confirm_hours }} hours). You'll get an email.</p>
+          {% if t.contact %}<p class="muted">Seller's contact:
+            {% for c in t.contact %}<b>{{ c.kind }}</b> {{ c.value }}{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>{% endif %}
+        {% elif t.role == "seller" and t.status in "reserved paid" %}
+          <p>The buyer {% if t.status == "paid" %}says they paid{% else %}is paying{% endif %} <b>{{ t.symbol }} {{ t.price }}</b>
+            by <b>{{ t.method_name }}</b> to <code>{{ t.handle }}</code>{% if t.buyer_note %} &middot; reference: <b>{{ t.buyer_note }}</b>{% endif %}.</p>
+          <p class="muted"><b>Only confirm when you see the money in your {{ t.method_name }}</b>, never because of a screenshot.
+            {% if t.reversible %}{{ t.method_name }} payments can be reversed by the payer: accept them at your own risk.{% endif %}</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <form method="post" action="{% url 'p2p_confirm' t.id %}" onsubmit="return confirm('Did the money arrive? The character moves to the buyer now.');">{% csrf_token %}
+              <button class="btn btn--blue" type="submit">I received it</button>
+            </form>
+            {% if t.status == "paid" %}
+            <form method="post" action="{% url 'p2p_dispute' t.id %}" style="display:flex; gap:8px;">{% csrf_token %}
+              <input class="input" name="note" placeholder="What happened?">
+              <button class="btn btn--gold" type="submit">It didn't arrive</button>
+            </form>
+            {% endif %}
+          </div>
+        {% elif t.status == "disputed" %}
+          <p>Under review by staff: the character stays locked. Open a ticket in #support on Discord with your proof.</p>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="muted">No trades yet. Browse the <a href="{% url 'bazaar_list' %}">Char Bazaar</a>.</p>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

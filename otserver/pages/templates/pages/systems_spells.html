@@ -1,0 +1,39 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Spells{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Spells</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">SPELLS</h3>
+    <p class="muted systems-intro">
+      Spells are <b>learned from NPC teachers</b> before you can cast them: go to a teacher of your vocation,
+      say the spell's name and answer <b>yes</b>. It goes into your spellbook for good.
+      <b>Premium accounts pay half price.</b> You still need the magic level to cast it.
+    </p>
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr><th>Spell</th><th>Words</th><th class="num">Magic level</th><th class="num">Price</th><th class="num">Premium</th><th>Vocations</th><th>Taught by</th></tr>
+        </thead>
+        <tbody>
+          {% for s in spells %}
+          <tr>
+            <td>{{ s.name }}{% if s.rune %} <span class="muted">(rune)</span>{% endif %}</td>
+            <td>{{ s.words }}</td>
+            <td class="num">{{ s.maglv }}</td>
+            <td class="num">{{ s.price }}</td>
+            <td class="num">{{ s.premium }}</td>
+            <td>{{ s.vocations }}</td>
+            <td class="muted">{{ s.teachers }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

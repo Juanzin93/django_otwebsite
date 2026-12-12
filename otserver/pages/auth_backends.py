@@ -12,21 +12,19 @@ from .db import DB, OT_DB_ALIAS
 User = get_user_model()
 
 # Configure these in settings.py (defaults here as fallbacks)
-OT_PASSWORD_TYPE = getattr(settings, "OT_PASSWORD_TYPE", "sha1")   # "plain" | "sha1" | "md5" | "sha256"
+OT_PASSWORD_TYPE = getattr(settings, "OT_PASSWORD_TYPE", "sha1")  # "plain" | "sha1" | "md5" | "sha256"
 OT_ACCOUNT_TABLE = getattr(settings, "OT_ACCOUNT_TABLE", "accounts")
-OT_USERNAME_COL  = getattr(settings, "OT_USERNAME_COL", "id")      # often "id"; if you later add a name column, set it there
+OT_USERNAME_COL  = getattr(settings, "OT_USERNAME_COL", "name")   # sometimes "name" or "account"
 OT_PASSWORD_COL  = getattr(settings, "OT_PASSWORD_COL", "password")
-OT_EMAIL_COL     = getattr(settings, "OT_EMAIL_COL", "email")      # optional, but required for email login
-OT_BLOCKED_COL   = getattr(settings, "OT_BLOCKED_COL", "blocked")  # optional (0/1)
-
+OT_EMAIL_COL     = getattr(settings, "OT_EMAIL_COL", "email")     # optional
+OT_BLOCKED_COL   = getattr(settings, "OT_BLOCKED_COL", "blocked") # optional (0/1)
 
 def _check_password(plain: str, stored: str, method: str) -> bool:
     if stored is None:
         return False
     s = stored.strip()
     p = (plain or "").encode("utf-8")
-    m = (method or "").lower()
-
+    m = method.lower()
     if m == "plain":
         return s == plain
     if m == "sha1":
@@ -42,83 +40,62 @@ def _check_password(plain: str, stored: str, method: str) -> bool:
             return True
     return s == plain
 
-
 class OTAccountBackend(BaseBackend):
     """
-    Authenticate against the OT 'accounts' table by numeric id OR email.
-    On success, ensures a local Django user exists (username=str(OT id)) so sessions & user.is_authenticated work.
+    Authenticates against the OT server 'accounts' table (in MySQL).
+    On success, ensures a local Django user exists (for sessions and is_authenticated).
     """
 
     def authenticate(self, request, username: Optional[str] = None, password: Optional[str] = None, **kwargs):
         if not username or password is None:
             return None
 
-        u = str(username).strip()
-        by_id = u.isdigit()
-        by_email = ("@" in u) and bool(OT_EMAIL_COL)
-
-        # Only accept id or email (no username column in OT).
-        if not (by_id or by_email):
-            return None
-
-        # Build WHERE and params safely (no LOWER() around numeric id)
-        where_parts = []
-        params = {}
-
-        if by_id:
-            where_parts.append("id = :id")
-            params["id"] = int(u)
-
-        if by_email:
-            where_parts.append(f"LOWER({OT_EMAIL_COL}) = LOWER(:email)")
-            params["email"] = u
-
-        # SELECT pieces
-        # Provide a 'uname' column: if OT_USERNAME_COL == 'id', synthesize as CAST(id AS CHAR)
-        #uname_select = (
-        #    "CAST(id AS CHAR) AS uname"
-        #    if OT_USERNAME_COL == "id"
-        #    else f"{OT_USERNAME_COL} AS uname"
-        #)
-
         db = DB(alias=OT_DB_ALIAS)
+
+        # Try case-insensitive match on account name.
         row = db.run(
             "select_one",
             f"""
-            SELECT
-                id,
-
-                {OT_PASSWORD_COL} AS upass,
-                {OT_EMAIL_COL} AS uemail
-            FROM {OT_ACCOUNT_TABLE}
-            WHERE {" OR ".join(where_parts)}
-            LIMIT 1
+            SELECT id, {OT_USERNAME_COL} AS uname, {OT_PASSWORD_COL} AS upass,
+                   {OT_EMAIL_COL} AS uemail, type AS utype
+              FROM {OT_ACCOUNT_TABLE}
+             WHERE LOWER({OT_USERNAME_COL}) = LOWER(:u)
+             LIMIT 1
             """,
-            params,
+            {"u": username},
         )
         if not row:
             return None
 
-        # Verify password against configured hash type
+        # Blocked?
+        if "ublocked" in row and row["ublocked"] not in (None, 0, "0", False):
+            return None
+
         if not _check_password(password, str(row.get("upass") or ""), OT_PASSWORD_TYPE):
             return None
 
-        # Map to local Django user:
-        # - username = OT numeric id as string (stable & unique)
-        # - keep email in sync if provided
-        ot_id = row["id"]
-        uname = str(ot_id)  # always use id as Django username
+        # Create or update the Django user (uname may come back as an int
+        # when OT_USERNAME_COL maps to an integer column like "id")
+        uname = str(row["uname"])
         email = row.get("uemail") or ""
-
         user, created = User.objects.get_or_create(username=uname, defaults={"email": email})
-        if not created and email and user.email != email:
-            user.email = email
-            user.save(update_fields=["email"])
+        if not created:
+            # Keep email in sync (optional)
+            if email and user.email != email:
+                user.email = email
+                user.save(update_fields=["email"])
 
-        # Store convenience fields in the session
+        # Account type 6 ("God"/owner in TFS) gets Django admin access.
+        is_admin = (row.get("utype") == 6)
+        if user.is_staff != is_admin or user.is_superuser != is_admin:
+            user.is_staff = is_admin
+            user.is_superuser = is_admin
+            user.save(update_fields=["is_staff", "is_superuser"])
+
+        # Store OT account id on the session for convenience
         if request is not None:
-            request.session["ot_account_id"] = ot_id
-            request.session["ot_account_name"] = uname  # id as name, since OT has no username
+            request.session["ot_account_id"] = row["id"]
+            request.session["ot_account_name"] = uname
 
         return user
 

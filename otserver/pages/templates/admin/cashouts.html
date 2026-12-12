@@ -1,0 +1,48 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Cash outs</div>{% endblock %}
+{% block content %}
+<p>Players who asked to cash out coins. Their coins already left the account. Send the amount from the team wallet
+on the network shown, to the address shown, then paste the transaction id and press <b>Paid</b>. <b>Reject</b> gives the
+coins back. Check the account first if anything looks odd (new account, many requests, coins from a recent sale).</p>
+{% if messages %}<ul class="messagelist">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+
+<h2>Waiting for you ({{ pending|length }})</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Account</th><th>Coins</th><th>Pay</th><th>Network</th><th>Address</th><th></th></tr></thead>
+  <tbody>
+  {% for r in pending %}
+    <tr>
+      <td>{{ r.id }}</td><td>{{ r.account_id }}</td><td>{{ r.coins }}</td><td><b>${{ r.usd }}</b></td>
+      <td>{{ r.network_name }}</td><td><code>{{ r.address }}</code></td>
+      <td>
+        <form method="post" style="display:inline">{% csrf_token %}
+          <input type="hidden" name="id" value="{{ r.id }}">
+          <input type="text" name="txid" placeholder="transaction id" size="18">
+          <button name="action" value="paid" class="button default">Paid</button>
+        </form>
+        <form method="post" style="display:inline" onsubmit="return confirm('Reject #{{ r.id }} and return the coins?')">{% csrf_token %}
+          <input type="hidden" name="id" value="{{ r.id }}">
+          <input type="text" name="note" placeholder="reason" size="12">
+          <button name="action" value="reject" class="button">Reject</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7">Nothing waiting.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:24px">Recently decided</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Account</th><th>Coins</th><th>USD</th><th>Network</th><th>Result</th><th>Transaction / note</th><th>By</th></tr></thead>
+  <tbody>
+  {% for r in done %}
+    <tr><td>{{ r.id }}</td><td>{{ r.account_id }}</td><td>{{ r.coins }}</td><td>${{ r.usd }}</td><td>{{ r.network_name }}</td>
+      <td>{{ r.status }}</td><td><code>{{ r.txid|default:r.note }}</code></td><td>{{ r.decided_by }}</td></tr>
+  {% empty %}
+    <tr><td colspan="8">None yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

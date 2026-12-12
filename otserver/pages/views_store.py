@@ -3,17 +3,13 @@ from dataclasses import dataclass
 from typing import List, Dict, Optional
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse, HttpResponseBadRequest, HttpResponse
+from django.http import JsonResponse, HttpResponseBadRequest, HttpResponse, Http404
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods
-import stripe
 
 from .db import DB
 db = DB()
-
-stripe.api_key = settings.STRIPE_API_KEY
 
 # ---------- Config: coin packs ----------
 @dataclass
@@ -26,15 +22,27 @@ class Pack:
     stripe_price_usd: Optional[str] = None
     stripe_price_brl: Optional[str] = None
 
-# Example packs; map to your Stripe Price IDs
+# Coin packs. `coins` already includes the bonus (it is what gets credited);
+# `bonus` is only shown. Priced so a month of premium (100 coins in the
+# in-game shop) is about $5 / R$20. Stripe needs a Price ID per pack and
+# currency, from the environment (STRIPE_PRICE_USD_C100, ...).
+def _pack(pid, coins, usd, brl, bonus):
+    return Pack(pid, coins, usd, brl, bonus=bonus,
+                stripe_price_usd=os.getenv(f"STRIPE_PRICE_USD_{pid.upper()}"),
+                stripe_price_brl=os.getenv(f"STRIPE_PRICE_BRL_{pid.upper()}"))
+
 PACKS: List[Pack] = [
-    Pack("25",   25,  "5.00",   "25.00",  bonus=0,  stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C25"),   stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C25")),
-    Pack("50",   50,  "10.00",  "50.00",  bonus=0,  stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C50"),   stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C50")),
-    Pack("100",  100, "20.00",  "100.00", bonus=0,  stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C100"),  stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C100")),
-    Pack("250",  250, "50.00",  "250.00", bonus=0,  stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C250"),  stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C250")),
-    Pack("550",  550, "100.00", "500.00", bonus=0,  stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C550"),  stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C550")),
-    Pack("1100", 1100,"200.00", "1000.00",bonus=10, stripe_price_usd=os.getenv("STRIPE_PRICE_USD_C1100"), stripe_price_brl=os.getenv("STRIPE_PRICE_BRL_C1100")),
+    _pack("c100",   100,   "4.99",  "19.90",  0),
+    _pack("c220",   220,   "9.99",  "39.90", 10),
+    _pack("c460",   460,  "19.99",  "79.90", 15),
+    _pack("c1200", 1200,  "49.99", "199.90", 20),
+    _pack("c2500", 2500,  "99.99", "399.90", 25),
+    _pack("c5400", 5400, "199.99", "799.90", 35),
 ]
+
+# Payments go through Stripe only. PayPal stays in the code but switched off:
+# no buttons on the page, and its endpoints answer 404. (True to bring it back.)
+PAYPAL_ENABLED = False
 
 def _pack_by_id(pid:str)->Optional[Pack]:
     for p in PACKS:
@@ -42,38 +50,11 @@ def _pack_by_id(pid:str)->Optional[Pack]:
             return p
     return None
 
-# ---------- Items for depot delivery ----------
-# (A) If you’re linking from TinyMCE to /buy/item/<actionid>, we map actionid -> price ids here:
-ITEM_PRICES_BY_AID: Dict[str, Dict[str, str]] = {
-    # actionid: { price_usd, price_brl }
-    "58008": {"price_usd": "price_1SIv0RP5F3OJyKcMv7HQpvDy", "price_brl": "price_1SIuziP5F3OJyKcMukAbzvlq"},
-    "58007": {"price_usd": "price_1SIv4SP5F3OJyKcMuf1c7ujK", "price_brl": "price_1SIv2uP5F3OJyKcMAqYzKHT3"},
-    "58006": {"price_usd": "price_1SIvCnP5F3OJyKcMCYcCITTh", "price_brl": "price_1SIvDFP5F3OJyKcMAU8DXifx"},
-}
-
-# (B) If you sell via Stripe Payment Links, map *price id* -> delivery spec:
-ITEM_SPECS_BY_PRICE: Dict[str, Dict[str, int]] = {
-    # price_id: {itemid, actionid, count, town_id}
-    "price_1SIv0RP5F3OJyKcMv7HQpvDy": {"itemid": 5837, "actionid": 58008, "count": 1, "town_id": 1},
-    "price_1SIuziP5F3OJyKcMukAbzvlq": {"itemid": 5837, "actionid": 58008, "count": 1, "town_id": 1},
-    "price_1SIv4SP5F3OJyKcMuf1c7ujK": {"itemid": 5837, "actionid": 58007, "count": 1, "town_id": 1},
-    "price_1SIv2uP5F3OJyKcMAqYzKHT3": {"itemid": 5837, "actionid": 58007, "count": 1, "town_id": 1},
-    "price_1SIvCnP5F3OJyKcMCYcCITTh": {"itemid": 5837, "actionid": 58006, "count": 1, "town_id": 1},
-    "price_1SIvDFP5F3OJyKcMAU8DXifx": {"itemid": 5837, "actionid": 58006, "count": 1, "town_id": 1},
-}
-
-DEFAULT_TOWN_ID = 1  # Thais
-
-def _queue_depot_item(account_id: int, itemid: int, actionid: int, count: int, town_id: int, txid: str, method: str, player_name: Optional[str] = None):
-    now = int(time.time())
-    # Insert once per (txid, actionid) thanks to UNIQUE(txid, actionid)
-    db.run("execute", """
-        INSERT INTO store_orders (account_id, player_name, itemid, actionid, count, town_id, method, txid, status, created_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s)
-        ON DUPLICATE KEY UPDATE txid = txid
-    """, [account_id, player_name, itemid, actionid, count, town_id, method, txid, now])
-
 # ---------- Helpers ----------
+def _ot_account_id(user) -> Optional[int]:
+    # The web login username is the OT account's numeric id (see auth_backends.OTAccountBackend)
+    return user.username or None
+
 def _credit_coins(account_id: int, coins: int, txid: str, method: str):
     """
     Idempotent credit:
@@ -81,12 +62,16 @@ def _credit_coins(account_id: int, coins: int, txid: str, method: str):
       - Only if the INSERT actually created a row, bump accounts.coins
     """
     now = int(time.time())
+
+    # Try to record the transaction; ON DUPLICATE keeps it idempotent.
     inserted = db.run("execute", """
         INSERT INTO coin_tx (account_id, coins, method, external_id, created_at)
         VALUES (%s, %s, %s, %s, %s)
         ON DUPLICATE KEY UPDATE external_id = external_id
     """, [account_id, coins, method, txid, now])
 
+    # db.run("execute", ...) returns an int rowcount in your DB helper.
+    # If rowcount > 0, the insert happened (not a duplicate), so credit the account.
     if inserted and inserted > 0:
         db.run("execute", """
             UPDATE accounts
@@ -94,14 +79,14 @@ def _credit_coins(account_id: int, coins: int, txid: str, method: str):
              WHERE id = %s
         """, [coins, account_id])
 
-# ---------- Donate page (coins only; no character name) ----------
+# ---------- Donate page ----------
 @login_required
 def donate(request):
     acc_email = request.user.email
     acc_id = request.user.username
     if not acc_id:
-        return HttpResponseBadRequest(json.dumps({"error":"Account not linked id"}), content_type="application/json")
-
+        return HttpResponseBadRequest(json.dumps({"error":"Account not linked"}), content_type="application/json")
+    
     currency = request.GET.get("currency", "USD").upper()
     currency = "BRL" if currency == "BRL" else "USD"
     packs = []
@@ -118,15 +103,16 @@ def donate(request):
         "currency": currency,
         "STRIPE_PUBLIC_KEY": getattr(settings, "STRIPE_PUBLIC_KEY", None),
         "STRIPE_PIX_ENABLED": bool(getattr(settings, "STRIPE_PIX_ENABLED", False)),
-        "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", None),
+        "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", None) if PAYPAL_ENABLED else None,
         "PIX_KEY": getattr(settings, "PIX_KEY", None),
         "PIX_QR_IMAGE": getattr(settings, "PIX_QR_IMAGE", None),
+        "MP_PIX_ENABLED": bool(getattr(settings, "MERCADOPAGO_ACCESS_TOKEN", None)),
         "acc_id": acc_id,
         "acc_email": acc_email,
     }
     return render(request, "pages/donate.html", ctx)
 
-# ---------- Coins: Stripe Checkout (unchanged; NO character name) ----------
+# ---------- Stripe ----------
 @login_required
 def create_checkout_session(request):
     if request.method != "POST":
@@ -144,12 +130,27 @@ def create_checkout_session(request):
     if not pack:
         return HttpResponseBadRequest(json.dumps({"error": "Unknown pack"}), content_type="application/json")
 
-    # choose price by currency
-    price_id = pack.stripe_price_brl if currency == "BRL" else pack.stripe_price_usd
-    if not price_id:
-        return HttpResponseBadRequest(json.dumps({"error": "Stripe price not configured"}), content_type="application/json")
+    import stripe
+    stripe.api_key = settings.STRIPE_API_KEY
 
-    acc_id = request.user.username
+    # choose price by currency: a Price ID from the environment if one is set
+    # (STRIPE_PRICE_USD_C100, ...), else the pack's own price sent along with the
+    # checkout -- no products need creating in the Stripe dashboard for that.
+    price_id = pack.stripe_price_brl if currency == "BRL" else pack.stripe_price_usd
+    if price_id:
+        line_item = {"price": price_id, "quantity": 1}
+    else:
+        amount = pack.price_brl if currency == "BRL" else pack.price_usd
+        line_item = {
+            "price_data": {
+                "currency": currency.lower(),
+                "unit_amount": int(round(float(amount) * 100)),
+                "product_data": {"name": f"{pack.coins} Bestserver Retro coins"},
+            },
+            "quantity": 1,
+        }
+
+    acc_id = _ot_account_id(request.user)
     if not acc_id:
         return HttpResponseBadRequest(json.dumps({"error":"Account not linked"}), content_type="application/json")
 
@@ -161,229 +162,59 @@ def create_checkout_session(request):
     session = stripe.checkout.Session.create(
         mode="payment",
         payment_method_types=pm_types,
-        line_items=[{ "price": price_id, "quantity": 1 }],
+        line_items=[line_item],
         success_url=request.build_absolute_uri(reverse("store_success")),
         cancel_url=request.build_absolute_uri(reverse("store_cancel")),
         metadata={
             "user_id": str(request.user.id),
-            "ot_account_id": int(acc_id),
+            "ot_account_id": str(acc_id),
             "pack_id": pack.id,
             "coins": str(pack.coins),
             "currency": currency,
-            # NOTE: no player_name for coins
         }
     )
     return JsonResponse({"id": session.id})
 
-# ---------- Items: landing page that asks for Character Name ----------
-ITEM_NAME: Dict[str, str] = {
-    "58008": "Retrowar Pack Tier 1",
-    "58007": "Retrowar Pack Tier 2",
-    "58006": "Retrowar Pack Tier 3",
-}
-
-STARTER_AIDS = (58008, 58007, 58006)
-
-def _account_already_bought_starter(account_id: int) -> bool:
-    """
-    Returns True if this account has already purchased a starter pack.
-    We consider any existing store_orders row for starter actionids
-    with status pending or delivered as 'already bought'.
-    """
-    row = db.run("select_one", """
-        SELECT id
-        FROM store_orders
-        WHERE account_id = %s
-        AND actionid IN (58008, 58007, 58006)
-        AND status IN ('pending','delivered')
-        LIMIT 1
-    """, [account_id])
-
-    print("DB check already bought starter:", row)
-    print("DB check already bought starter (account_id):", account_id)
-    return bool(row)
-
-@login_required
-@require_http_methods(["GET", "POST"])
-def buy_item_landing(request, aid: str):
-    """
-    TinyMCE links to /buy/item/<aid>
-    GET  -> show form (character name + currency select), but disable if already bought
-    POST -> create Stripe Checkout Session using chosen currency (only if not already bought)
-    """
-    # normalize currency (GET preselect)
-    preselect_currency = (request.GET.get("currency") or "USD").upper()
-    if preselect_currency not in ("USD", "BRL"):
-        preselect_currency = "USD"
-
-    acc_id = request.user.username
-    already_bought = _account_already_bought_starter(int(acc_id))
-    print("Already bought?", already_bought)
-
-    if request.method == "GET":
-        return render(request, "pages/buy_item_landing.html", {
-            "aid": aid,
-            "title": f"Buy {ITEM_NAME[aid]}",
-            "currency": preselect_currency,
-            "submit_label": "Continue to payment",
-            "already_bought": already_bought,
-        })
-
-    # POST
-    if already_bought:
-        # Double-check on POST to avoid race conditions
-        return HttpResponseForbidden("This account has already purchased a starter pack.")
-
-    player_name = (request.POST.get("player_name") or "").strip()
-    currency    = (request.POST.get("currency") or "USD").upper()
-    if not player_name:
-        return HttpResponseBadRequest("Missing character name")
-    if currency not in ("USD", "BRL"):
-        return HttpResponseBadRequest("Invalid currency")
-
-    mapping = ITEM_PRICES_BY_AID.get(str(aid))
-    if not mapping:
-        return HttpResponseBadRequest("Unknown item/actionid")
-
-    price_id = mapping["price_brl"] if currency == "BRL" else mapping["price_usd"]
-    if not price_id:
-        return HttpResponseBadRequest("Stripe price not configured")
-
-    pm_types = ["card"]
-    if currency == "BRL" and getattr(settings, "STRIPE_PIX_ENABLED", False):
-        pm_types = ["card", "pix"]
-
-    session = stripe.checkout.Session.create(
-        mode="payment",
-        payment_method_types=pm_types,
-        line_items=[{"price": price_id, "quantity": 1}],
-        success_url=request.build_absolute_uri(reverse("store_success")),
-        cancel_url=request.build_absolute_uri(reverse("store_cancel")),
-        metadata={
-            "user_id": str(request.user.id),
-            "ot_account_id": int(acc_id),
-            "currency": currency,
-            "player_name": player_name,   # item-only
-            "actionid": str(aid),
-            "town_id": str(DEFAULT_TOWN_ID),
-        },
-    )
-    return redirect(session.url, permanent=False)
-
-# ---------- Stripe webhook ----------
 @csrf_exempt
 def stripe_webhook(request):
+    import stripe
+    stripe.api_key = settings.STRIPE_API_KEY
     payload = request.body
     sig = request.headers.get("Stripe-Signature", "")
     endpoint_secret = getattr(settings, "STRIPE_WEBHOOK_SECRET", None)
+    if not endpoint_secret:
+        # Without the signing secret anyone could post a fake "payment
+        # completed" here and be credited coins: refuse everything until it is set.
+        return HttpResponse(status=503)
     try:
-        event = stripe.Webhook.construct_event(payload, sig, endpoint_secret) if endpoint_secret else json.loads(payload.decode())
+        event = stripe.Webhook.construct_event(payload, sig, endpoint_secret).to_dict() # (recent stripe-python objects aren't dicts)
     except Exception:
         return HttpResponse(status=400)
 
-    if event.get("type") in ("checkout.session.completed",):
+    # Card payments are paid when the checkout completes; Pix (and other
+    # delayed methods) complete first and are paid later, which Stripe
+    # reports as checkout.session.async_payment_succeeded. Coins only once
+    # the money is really in -- crediting on "completed" alone would hand out
+    # coins for an unpaid Pix.
+    if event.get("type") in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         session = event["data"]["object"]
-
-        # Expand to get line_items -> price ids (when permitted)
-        try:
-            session_full = stripe.checkout.Session.retrieve(session["id"], expand=["line_items.data.price"])
-        except Exception:
-            session_full = session
-
+        if session.get("payment_status") != "paid":
+            return HttpResponse(status=200)  # not paid yet: its async_payment_succeeded comes later
         md = session.get("metadata", {}) or {}
-        txid = session.get("id") or session.get("payment_intent") or f"stripe:{int(time.time())}"
-
-        # 1) Coins (no character name)
-        acc_id = None
-        coins  = 0
         try:
-            # Prefer explicit ot_account_id, else fall back to user_id
-            raw_acc = md.get("ot_account_id") or md.get("user_id")
-            acc_id = int(raw_acc) if raw_acc is not None else None
-            coins  = int(md.get("coins") or 0)
+            acc_id = int(md.get("ot_account_id"))
+            coins  = int(md.get("coins"))
+            txid   = session.get("id")
         except Exception:
-            acc_id, coins = None, 0
-        if acc_id and coins > 0:
-            _credit_coins(acc_id, coins, txid, method="stripe")
-        # 2) Items (require character name when coming from /buy/item/..., but also support price-id mapping)
-        # 2a) If metadata includes actionid (our landing flow), use it directly
-        actionid = None
-        try:
-            actionid = int(md.get("actionid") or 0)
-        except Exception:
-            actionid = 0
-
-        if acc_id and actionid:
-            player_name = (md.get("player_name") or "").strip() or None
-            town_id = int(md.get("town_id") or DEFAULT_TOWN_ID)
-
-            # Resolve itemid/count via ITEM_SPECS_BY_PRICE if price present; else fallback to a default per actionid
-            itemid, count = None, 1
-            # Try to infer from the price id (if we can read it)
-            try:
-                line_items = (session_full.get("line_items") or {}).get("data") or []
-                for li in line_items:
-                    price = None
-                    if isinstance(li.get("price"), dict):
-                        price = li["price"].get("id")
-                    price = price or li.get("price") or (li.get("plan") or {}).get("id")
-                    if price and price in ITEM_SPECS_BY_PRICE:
-                        spec = ITEM_SPECS_BY_PRICE[price]
-                        itemid = int(spec["itemid"])
-                        count  = int(spec.get("count", 1))
-                        break
-            except Exception:
-                pass
-
-            # Fallback: if we didn’t map via price, set a default itemid you sell with these actionids
-            if not itemid:
-                itemid = 5837  # <— default itemid used for 58008/58007/58006; change if needed
-
-            _queue_depot_item(
-                account_id=acc_id,
-                itemid=itemid,
-                actionid=actionid,
-                count=count,
-                town_id=town_id,
-                txid=txid,
-                method="stripe",
-                player_name=player_name
-            )
-
-        # 2b) If there is no metadata.actionid (e.g., pure Payment Link flow), try to map by price id:
-        elif acc_id:
-            try:
-                line_items = (session_full.get("line_items") or {}).get("data") or []
-                for li in line_items:
-                    price = None
-                    if isinstance(li.get("price"), dict):
-                        price = li["price"].get("id")
-                    price = price or li.get("price") or (li.get("plan") or {}).get("id")
-
-                    if price in ITEM_SPECS_BY_PRICE:
-                        spec = ITEM_SPECS_BY_PRICE[price]
-                        # If player_name not provided, leave NULL -> any character on account can pick it up
-                        player_name = (md.get("player_name") or "").strip() or None
-                        _queue_depot_item(
-                            account_id=acc_id,
-                            itemid=int(spec["itemid"]),
-                            actionid=int(spec["actionid"]),
-                            count=int(spec.get("count", 1)),
-                            town_id=int(spec.get("town_id", DEFAULT_TOWN_ID)),
-                            txid=txid,
-                            method="stripe",
-                            player_name=player_name
-                        )
-            except Exception:
-                pass
-
+            return HttpResponse(status=200)  # ignore quietly
+        _credit_coins(acc_id, coins, txid, method="stripe")
     elif event.get("type") == "payment_intent.succeeded":
-        # covers PIX if you ever use PaymentIntents directly (not needed when using Checkout)
+        # covers PIX if you use PaymentIntents directly; Checkout already handled above
         pass
 
     return HttpResponse(status=200)
 
-# ---------- PayPal (coins only here; unchanged) ----------
+# ---------- PayPal (simple capture) ----------
 import base64, requests
 
 def _paypal_token() -> Optional[str]:
@@ -405,16 +236,21 @@ def _paypal_token() -> Optional[str]:
 
 @login_required
 def paypal_create(request):
+    if not PAYPAL_ENABLED:
+        raise Http404()
     if request.method != "POST":
         return HttpResponseBadRequest("POST only")
     data = json.loads(request.body.decode())
     pack_id = data.get("pack")
     currency = (data.get("currency") or "USD").upper()
-    amount = str(data.get("amount") or "0.00")
     pack = _pack_by_id(pack_id)
     if not pack:
         return HttpResponseBadRequest(json.dumps({"error":"Bad pack"}), content_type="application/json")
-    acc_id = request.user.username
+    # The pack's own price -- never an amount from the browser (anyone could
+    # have sent 0.01 for the biggest pack).
+    currency = "BRL" if currency == "BRL" else "USD"
+    amount = pack.price_brl if currency == "BRL" else pack.price_usd
+    acc_id = _ot_account_id(request.user)
     if not acc_id:
         return HttpResponseBadRequest(json.dumps({"error":"Account not linked"}), content_type="application/json")
 
@@ -437,7 +273,7 @@ def paypal_create(request):
             }],
             "application_context": {
                 "shipping_preference": "NO_SHIPPING",
-                "brand_name": getattr(settings, "SITE_NAME", "Retrowar"),
+                "brand_name": getattr(settings, "SITE_NAME", "Bestserverretro"),
                 "user_action": "PAY_NOW",
                 "return_url": request.build_absolute_uri(reverse("store_success")),
                 "cancel_url": request.build_absolute_uri(reverse("store_cancel")),
@@ -451,6 +287,8 @@ def paypal_create(request):
 
 @login_required
 def paypal_capture(request):
+    if not PAYPAL_ENABLED:
+        raise Http404()
     if request.method != "POST":
         return HttpResponseBadRequest("POST only")
     data = json.loads(request.body.decode())
@@ -473,14 +311,16 @@ def paypal_capture(request):
     j = r.json()
     status = j.get("status")
     try:
+        # pull pack/coins from purchase unit
         pu = (j.get("purchase_units") or [])[0]
-        ref = pu.get("reference_id")
+        ref = pu.get("reference_id")  # our pack.id
         custom = pu.get("payments",{}).get("captures",[{}])[0].get("custom_id") or pu.get("custom_id")
+        # custom_id format acc:123:coins:250
         parts = (custom or "").split(":")
-        acc_id = int(parts[1]) if len(parts) >= 4 else request.user.username
+        acc_id = int(parts[1]) if len(parts) >= 4 else _ot_account_id(request.user)
         coins  = int(parts[3]) if len(parts) >= 4 else (_pack_by_id(ref).coins if _pack_by_id(ref) else 0)
     except Exception:
-        acc_id, coins = request.user.username, 0
+        acc_id, coins = _ot_account_id(request.user), 0
 
     if status == "COMPLETED" and acc_id and coins:
         _credit_coins(acc_id, coins, order_id, method="paypal")
@@ -488,9 +328,229 @@ def paypal_capture(request):
     return JsonResponse({"ok": False, "error": "Not completed"}, status=400)
 
 # ---------- Result pages ----------
-
+@login_required
 def store_success(request):
     return render(request, "pages/store_success.html")
 
+@login_required
 def store_cancel(request):
     return render(request, "pages/store_cancel.html")
+
+
+# ---------- Pix, by hand ----------
+# Stripe only offers Pix to Brazilian accounts, so Pix goes to the PIX_KEY
+# shown on the donate page. The player then claims the coins with the Pix
+# transaction id (the E2E id on their receipt); staff check the bank and
+# approve or reject on /admin/pix/. Approving credits the coins -- once per
+# transaction id (coin_tx is unique per method and id).
+from django.contrib.admin.views.decorators import staff_member_required
+import re as _re
+
+def _ensure_pix_claims():
+    db.run("execute", """
+        CREATE TABLE IF NOT EXISTS pix_claims (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            account_id INT NOT NULL,
+            pack_id VARCHAR(16) NOT NULL,
+            coins INT NOT NULL,
+            amount_brl VARCHAR(16) NOT NULL,
+            txid VARCHAR(64) NOT NULL UNIQUE,
+            status VARCHAR(10) NOT NULL DEFAULT 'pending',
+            created_at INT NOT NULL,
+            decided_at INT NULL,
+            decided_by VARCHAR(64) NULL
+        )""", [])
+
+@login_required
+def pix_claim(request):
+    # (PIX by hand was removed from the donation page on 2026-10-15)
+    return redirect("donate")
+
+
+def _pix_claim_manual(request):
+    if request.method != "POST":
+        return redirect(reverse("donate") + "?currency=BRL")
+    pack = _pack_by_id(request.POST.get("pack", ""))
+    txid = (request.POST.get("txid") or "").strip()
+    acc_id = _ot_account_id(request.user)
+    if not pack or not acc_id or not _re.fullmatch(r"[A-Za-z0-9]{10,64}", txid):
+        return redirect(reverse("donate") + "?currency=BRL&pix=bad")
+    _ensure_pix_claims()
+    if db.run("select_one", "SELECT id FROM pix_claims WHERE txid=%s", [txid]):
+        return redirect(reverse("donate") + "?currency=BRL&pix=dup")
+    db.run("execute", """
+        INSERT INTO pix_claims (account_id, pack_id, coins, amount_brl, txid, status, created_at)
+        VALUES (%s, %s, %s, %s, %s, 'pending', %s)""",
+        [int(acc_id), pack.id, pack.coins, pack.price_brl, txid, int(time.time())])
+    return redirect(reverse("donate") + "?currency=BRL&pix=sent")
+
+@staff_member_required
+def pix_admin(request):
+    _ensure_pix_claims()
+    note = ""
+    if request.method == "POST":
+        claim = db.run("select_one", "SELECT * FROM pix_claims WHERE id=%s AND status='pending'", [request.POST.get("id")])
+        action = request.POST.get("action")
+        if claim and action in ("approve", "reject"):
+            if action == "approve":
+                _credit_coins(int(claim["account_id"]), int(claim["coins"]), claim["txid"], method="pix")
+            db.run("execute", "UPDATE pix_claims SET status=%s, decided_at=%s, decided_by=%s WHERE id=%s",
+                   ["approved" if action == "approve" else "rejected", int(time.time()), request.user.get_username(), claim["id"]])
+            note = f"Claim {claim['id']} {'approved: ' + str(claim['coins']) + ' coins credited' if action == 'approve' else 'rejected'}."
+    pending = db.run("select", "SELECT * FROM pix_claims WHERE status='pending' ORDER BY id", [])
+    recent = db.run("select", "SELECT * FROM pix_claims WHERE status<>'pending' ORDER BY decided_at DESC LIMIT 30", [])
+    for rows in (pending, recent):
+        for r in rows:
+            r["when"] = time.strftime("%d/%m/%Y %H:%M", time.localtime(r["created_at"]))
+    return render(request, "admin/pix_claims.html", {"title": "Pix claims", "pending": pending, "recent": recent, "note": note})
+
+
+
+# ---------- Pix through Mercado Pago (automatic) ----------
+# The player picks a pack and gets a Pix QR code / copy-and-paste code for that
+# exact amount, made by Mercado Pago for this payment. When it is paid, Mercado
+# Pago calls the webhook (and the page asks every few seconds as well); either
+# way the payment is fetched back from Mercado Pago itself, and only an
+# "approved" one for the amount we asked credits the coins -- once (coin_tx is
+# unique per method and id). Settings: MERCADOPAGO_ACCESS_TOKEN (APP_USR-...)
+# and MERCADOPAGO_WEBHOOK_SECRET (the "assinatura secreta" of the webhook).
+import hmac, hashlib, uuid
+from datetime import datetime, timedelta, timezone as _tz
+
+MP_PAYMENTS = "https://api.mercadopago.com/v1/payments"
+MP_PIX_MINUTES = 30
+MP_WEBHOOK_URL = "https://bestserverots.com/donate/mercadopago/webhook/"
+
+
+def _mp_token():
+    return getattr(settings, "MERCADOPAGO_ACCESS_TOKEN", None)
+
+
+def _ensure_mp_table():
+    db.run("execute", """
+        CREATE TABLE IF NOT EXISTS mp_pix_payments (
+            id BIGINT UNSIGNED PRIMARY KEY,
+            account_id INT NOT NULL,
+            pack_id VARCHAR(16) NOT NULL,
+            coins INT NOT NULL,
+            amount_brl DECIMAL(10,2) NOT NULL,
+            status VARCHAR(32) NOT NULL,
+            created_at INT UNSIGNED NOT NULL,
+            credited_at INT UNSIGNED NULL,
+            KEY idx_account (account_id)
+        )
+    """)
+
+
+def _mp_fetch(payment_id):
+    r = requests.get(f"{MP_PAYMENTS}/{int(payment_id)}",
+                     headers={"Authorization": f"Bearer {_mp_token()}"}, timeout=15)
+    return r.json() if r.ok else None
+
+
+def _mp_settle(payment_id):
+    """Look the payment up at Mercado Pago and credit it if it is paid. Returns its status."""
+    _ensure_mp_table()
+    row = db.run("select_one", "SELECT account_id, coins, amount_brl, status FROM mp_pix_payments WHERE id=%s",
+                 [int(payment_id)])
+    if not row:
+        return None  # not one of ours
+    pay = _mp_fetch(payment_id)
+    if not pay:
+        return row["status"]
+    status = pay.get("status") or row["status"]
+    paid_enough = float(pay.get("transaction_amount") or 0) + 0.001 >= float(row["amount_brl"])
+    if status == "approved" and paid_enough:
+        _credit_coins(int(row["account_id"]), int(row["coins"]), f"mp:{int(payment_id)}", method="pix")
+        db.run("execute", "UPDATE mp_pix_payments SET status=%s, credited_at=COALESCE(credited_at,%s) WHERE id=%s",
+               [status, int(time.time()), int(payment_id)])
+    elif status != row["status"]:
+        db.run("execute", "UPDATE mp_pix_payments SET status=%s WHERE id=%s", [status, int(payment_id)])
+    return status
+
+
+@login_required
+def mp_pix_create(request):
+    if request.method != "POST":
+        return HttpResponseBadRequest("POST only")
+    if not _mp_token():
+        return JsonResponse({"error": "Pix is not available right now."}, status=503)
+    try:
+        payload = json.loads(request.body.decode())
+    except Exception:
+        return HttpResponseBadRequest("Bad JSON")
+    pack = _pack_by_id(payload.get("pack"))
+    acc_id = _ot_account_id(request.user)
+    if not pack or not pack.price_brl or not acc_id:
+        return JsonResponse({"error": "Unknown pack or account."}, status=400)
+
+    expires = (datetime.now(_tz.utc) + timedelta(minutes=MP_PIX_MINUTES)).astimezone(_tz(timedelta(hours=-3)))
+    body = {
+        "transaction_amount": float(pack.price_brl),
+        "description": f"{pack.coins} Bestserver Retro coins",
+        "payment_method_id": "pix",
+        "payer": {"email": request.user.email or f"account{acc_id}@bestserverots.com"},
+        "external_reference": f"{acc_id}:{pack.id}",
+        "notification_url": MP_WEBHOOK_URL,
+        "date_of_expiration": expires.isoformat(timespec="milliseconds"),
+    }
+    r = requests.post(MP_PAYMENTS, json=body, timeout=20, headers={
+        "Authorization": f"Bearer {_mp_token()}",
+        "X-Idempotency-Key": str(uuid.uuid4()),
+    })
+    if not r.ok:
+        return JsonResponse({"error": "Mercado Pago did not create the Pix charge. Please try again."}, status=502)
+    pay = r.json()
+    data = (pay.get("point_of_interaction") or {}).get("transaction_data") or {}
+    _ensure_mp_table()
+    db.run("execute", """
+        INSERT INTO mp_pix_payments (id, account_id, pack_id, coins, amount_brl, status, created_at)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """, [int(pay["id"]), int(acc_id), pack.id, pack.coins, pack.price_brl, pay.get("status", "pending"), int(time.time())])
+    return JsonResponse({
+        "id": pay["id"],
+        "qr_code": data.get("qr_code"),
+        "qr_image": data.get("qr_code_base64"),
+        "amount": pack.price_brl,
+        "coins": pack.coins,
+        "minutes": MP_PIX_MINUTES,
+    })
+
+
+@login_required
+def mp_pix_status(request):
+    """The page asks this every few seconds while the QR code is shown."""
+    try:
+        pid = int(request.GET.get("id", "0"))
+    except ValueError:
+        return HttpResponseBadRequest("bad id")
+    _ensure_mp_table()
+    owner = db.run("scalar", "SELECT account_id FROM mp_pix_payments WHERE id=%s", [pid])
+    if not owner or str(owner) != str(_ot_account_id(request.user)):
+        raise Http404()
+    return JsonResponse({"status": _mp_settle(pid)})
+
+
+@csrf_exempt
+def mp_webhook(request):
+    secret = getattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", None)
+    if not secret or not _mp_token():
+        return HttpResponse(status=503)
+    # The id is in the query (?data.id=) or in the JSON body (data.id).
+    pid = request.GET.get("data.id") or request.GET.get("id")
+    if not pid:
+        try:
+            pid = str((json.loads(request.body.decode() or "{}").get("data") or {}).get("id") or "")
+        except Exception:
+            pid = ""
+    if not pid.isdigit():
+        return HttpResponse(status=200)
+    # x-signature: "ts=...,v1=..." -- HMAC-SHA256 of "id:<id>;request-id:<x-request-id>;ts:<ts>;"
+    parts = dict(p.strip().split("=", 1) for p in request.headers.get("x-signature", "").split(",") if "=" in p)
+    manifest = f"id:{pid};request-id:{request.headers.get('x-request-id', '')};ts:{parts.get('ts', '')};"
+    expected = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
+    if not parts.get("v1") or not hmac.compare_digest(expected, parts["v1"]):
+        return HttpResponse(status=401)
+    # (and even then nothing is taken from the notice itself: _mp_settle asks Mercado Pago)
+    _mp_settle(pid)
+    return HttpResponse(status=200)

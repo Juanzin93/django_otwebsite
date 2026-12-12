@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Direct-payment trades</div>{% endblock %}
+{% block content %}
+{% if messages %}<ul class="messagelist">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p>Trades paid directly between players. A trade lands here when the seller says the money didn't arrive, the buyer reports a
+problem, or the seller didn't answer in time. The character is locked meanwhile. Ask both sides for proof in their #support
+ticket (the buyer's receipt; the seller's account history), then decide.</p>
+
+<h2>Disputed ({{ disputed|length }})</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Character</th><th>Price</th><th>Method / seller's handle</th><th>Buyer (ref.)</th><th>Seller contact</th><th>Why</th><th></th></tr></thead>
+  <tbody>
+  {% for t in disputed %}
+    <tr><td>{{ t.id }}</td><td>{{ t.player_name }}</td><td>{{ t.symbol }} {{ t.price }}</td>
+      <td>{{ t.method_name }}: <code>{{ t.handle }}</code></td>
+      <td>{{ t.buyer_account_id }}{% if t.buyer_note %} ({{ t.buyer_note }}){% endif %}</td>
+      <td>{% for c in t.contact %}{{ c.kind }}: {{ c.value }}<br>{% endfor %}</td>
+      <td>{{ t.dispute_note }}</td>
+      <td>
+        <form method="post" style="display:inline" onsubmit="return confirm('Give the character to the buyer?')">{% csrf_token %}
+          <input type="hidden" name="id" value="{{ t.id }}"><button name="action" value="buyer" class="button default">Buyer paid: give character</button></form>
+        <form method="post" style="display:inline" onsubmit="return confirm('No payment: put it back on sale?')">{% csrf_token %}
+          <input type="hidden" name="id" value="{{ t.id }}"><button name="action" value="seller" class="button">No payment: back on sale</button></form>
+      </td></tr>
+  {% empty %}<tr><td colspan="8">Nothing to decide.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:20px">Recent trades</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Character</th><th>Price</th><th>Method</th><th>Buyer</th><th>Seller</th><th>Status</th><th>Closed by</th></tr></thead>
+  <tbody>
+  {% for t in recent %}
+    <tr><td>{{ t.id }}</td><td>{{ t.player_name }}</td><td>{{ t.currency }} {{ t.price }}</td><td>{{ t.method }}</td>
+      <td>{{ t.buyer_account_id }}</td><td>{{ t.seller_account_id }}</td><td>{{ t.status }}</td><td>{{ t.closed_by|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="8">None yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Pix claims</div>{% endblock %}
+{% block content %}
+<p>Players who paid by Pix claim their coins here with the transaction ID (E2E) from their receipt.
+Check that the payment arrived in your bank for the amount shown, then approve (the coins are credited at once, never twice for the same ID) or reject.</p>
+{% if note %}<ul class="messagelist"><li class="success">{{ note }}</li></ul>{% endif %}
+
+<h2>Waiting for you ({{ pending|length }})</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>When</th><th>Account</th><th>Pack</th><th>Amount</th><th>Transaction ID</th><th></th></tr></thead>
+  <tbody>
+  {% for c in pending %}
+    <tr>
+      <td>{{ c.id }}</td><td>{{ c.when }}</td><td>{{ c.account_id }}</td><td>{{ c.coins }} coins</td><td>R$ {{ c.amount_brl }}</td>
+      <td><code>{{ c.txid }}</code></td>
+      <td>
+        <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="id" value="{{ c.id }}"><button name="action" value="approve" class="button default">Approve</button></form>
+        <form method="post" style="display:inline" onsubmit="return confirm('Reject claim {{ c.id }}?')">{% csrf_token %}<input type="hidden" name="id" value="{{ c.id }}"><button name="action" value="reject" class="button">Reject</button></form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7">Nothing waiting.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:24px">Recently decided</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Claimed</th><th>Account</th><th>Coins</th><th>Amount</th><th>Transaction ID</th><th>Result</th><th>By</th></tr></thead>
+  <tbody>
+  {% for c in recent %}
+    <tr><td>{{ c.id }}</td><td>{{ c.when }}</td><td>{{ c.account_id }}</td><td>{{ c.coins }}</td><td>R$ {{ c.amount_brl }}</td><td><code>{{ c.txid }}</code></td><td>{{ c.status }}</td><td>{{ c.decided_by }}</td></tr>
+  {% empty %}
+    <tr><td colspan="8">None yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

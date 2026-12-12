@@ -1,122 +1,130 @@
-# views_updater.py
-import os, zlib, mimetypes, re
+import json
+import os
+import zlib
 from pathlib import Path
-from django.http import JsonResponse, Http404, FileResponse, HttpResponse
+
+from django.core.cache import cache
+from django.http import JsonResponse, Http404
 from django.views.decorators.csrf import csrf_exempt
-from django.urls import reverse
-from django.shortcuts import redirect
+from django.views.decorators.http import require_POST
+from django.views.static import serve as static_serve
 
-API_DIR = Path("/srv/django_otwebsite/otserver/api").resolve()
-FILES_AND_DIRS = ["init.lua", "data", "modules", "mods", "layouts"]
+# The client distribution (init.lua, data/, modules/, mods/, layouts/) that used to be
+# served by the old MyAAC PHP site's api/updater.php. Apache now routes everything under
+# retrowarot.com to this Django app, so that PHP endpoint is unreachable - this view
+# replaces it, reading the same files directly off disk.
+FILES_DIR = "/var/www/html/api"
+FILES_AND_DIRS = ("init.lua", "config.ini", "data", "modules", "mods", "layouts")
+CHECKSUM_CACHE_KEY = "updater_checksums_v1"
+CHECKSUM_CACHE_TTL = 60  # seconds, matches the old PHP script's cache interval
 
+# platform (from the client's Updater.check() call) -> executable filename.
+# None of these currently exist in FILES_DIR, so binary self-update is a no-op today,
+# same as it was under the old PHP script.
 BINARIES = {
-    "WIN32-WGL":       "Retrowar_gl.exe",
-    "WIN32-EGL":       "Retrowar_dx.exe",
-    "WIN32-WGL-GCC":   "Retrowar_gcc_gl.exe",
-    "WIN32-EGL-GCC":   "Retrowar_gcc_dx.exe",
-    "X11-GLX":         "Retrowar_linux",
-    "X11-EGL":         "Retrowar_linux",
-    "ANDROID-EGL":     "",
-    "ANDROID64-EGL":   "",
+    "WIN32-WGL": "Retrowar_gl.exe",
+    "WIN32-EGL": "Retrowar_dx.exe",
+    "WIN32-WGL-GCC": "Retrowar_gcc_gl.exe",
+    "WIN32-EGL-GCC": "Retrowar_gcc_dx.exe",
+    "X11-GLX": "Retrowar_linux",
+    "X11-EGL": "Retrowar_linux",
+    "ANDROID-EGL": "",
+    "ANDROID64-EGL": "",
 }
 
-def _crc32_hex(path: Path) -> str:
+
+# Big files (Tibia.spr is ~45 MB) must not be re-read every time the manifest cache
+# expires: remember each file's checksum until its size or modification time changes.
+_crc_memo = {}
+
+
+def _file_crc(path):
+    st = path.stat()
+    key = str(path)
+    hit = _crc_memo.get(key)
+    if hit and hit[0] == (st.st_mtime_ns, st.st_size):
+        return hit[1]
     crc = 0
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""):
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             crc = zlib.crc32(chunk, crc)
-    return format(crc & 0xFFFFFFFF, "08x")
+    # The client writes its own CRC32 in lower-case hex WITHOUT leading zeros ("1776ac8"),
+    # so the manifest must too, or every file whose checksum starts with 0 looks corrupt.
+    value = format(crc & 0xFFFFFFFF, "x")
+    _crc_memo[key] = ((st.st_mtime_ns, st.st_size), value)
+    return value
 
-def _files_base_url(request) -> str:
-    base = request.build_absolute_uri(reverse("api", kwargs={"subpath": ""}))
-    return base if base.endswith("/") else base + "/"
 
-URL_UNSAFE = re.compile(r"[ \t\(\)]")  # space, tab, parentheses
-@csrf_exempt
-def updater(request):
-    """
-    Generate the OTClient update manifest.
-    Includes a manual version number to force updates only when bumped.
-    """
-    MANUAL_VERSION = "1.0.0"  # 🔧 Increase this whenever you want clients to re-update
+def _is_client_file(rel_parts):
+    # Never offer editor backups (e.g. Tibia.spr.bak_2026...) or dotfiles to players.
+    name = rel_parts[-1]
+    return not name.startswith(".") and ".bak" not in name
 
-    client_platform = None
-    if request.body:
-        try:
-            import json
-            payload = json.loads(request.body.decode("utf-8"))
-            client_platform = payload.get("platform")
-        except Exception:
-            client_platform = None
 
-    base_url = "https://retrowarot.com/api/"
-    manifest = {
-        "url": base_url,
-        "files": {},
-        "keepFiles": True,
-        "version": MANUAL_VERSION,  # 🧩 Added manual version
-    }
+def _build_checksums():
+    root = Path(FILES_DIR)
+    checksums = {}
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel_path = path.relative_to(root)
+        if not _is_client_file(rel_path.parts):
+            continue
+        rel = "/" + str(rel_path).replace(os.sep, "/")
+        checksums[rel] = _file_crc(path)
+    return checksums
 
-    wanted_binary_name = BINARIES.get(client_platform or "", "") or ""
-    wanted_binary_relpath = None
-    wanted_binary_checksum = None
 
-    for root, _, files in os.walk(API_DIR):
-        files.sort()
-        for fname in files:
-            fpath = Path(root) / fname
-            rel = fpath.relative_to(API_DIR).as_posix()
-            top = rel.split("/", 1)[0]
+def _get_checksums():
+    checksums = cache.get(CHECKSUM_CACHE_KEY)
+    if checksums is None:
+        checksums = _build_checksums()
+        cache.set(CHECKSUM_CACHE_KEY, checksums, CHECKSUM_CACHE_TTL)
+    return checksums
 
-            if top not in FILES_AND_DIRS:
-                continue
-            if URL_UNSAFE.search(rel):
-                continue
 
-            crc = _crc32_hex(fpath)
-            manifest["files"][rel] = crc
+def _manifest_response(request, files_url):
+    try:
+        data = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        data = {}
 
-            if wanted_binary_name and rel.endswith("/" + wanted_binary_name):
-                wanted_binary_relpath = rel
-                wanted_binary_checksum = crc
+    platform = data.get("platform") or ""
+    binary_name = BINARIES.get(platform, "")
 
-    manifest["files"] = dict(sorted(manifest["files"].items()))
+    result = {"url": files_url, "files": {}, "keepFiles": False}
+    for path, checksum in _get_checksums().items():
+        base = path.lstrip("/").split("/", 1)[0]
+        if base in FILES_AND_DIRS:
+            result["files"][path] = checksum
+        if binary_name and base == binary_name:
+            result["binary"] = {"file": path, "checksum": checksum}
 
-    if wanted_binary_relpath and wanted_binary_checksum:
-        manifest["binary"] = {
-            "file": wanted_binary_relpath,
-            "checksum": wanted_binary_checksum,
-        }
-
-    resp = JsonResponse(manifest, json_dumps_params={"indent": 2})
-    resp["Cache-Control"] = "no-store"
-    return resp
+    return JsonResponse(result)
 
 
 @csrf_exempt
-def api_file(request, subpath: str):
-    """
-    Serve /api/<subpath> as raw bytes (always application/octet-stream).
-    No content-disposition attachment; the client streams it.
-    """
-    safe_path = (API_DIR / subpath).resolve()
-    if not str(safe_path).startswith(str(API_DIR)) or not safe_path.is_file():
-        raise Http404("Not found")
+@require_POST
+def updater_manifest(request):
+    files_url = request.build_absolute_uri("/updater/files")
+    return _manifest_response(request, files_url)
 
-    resp = FileResponse(open(safe_path, "rb"),
-                        as_attachment=False,
-                        content_type="application/octet-stream")
-    # Long cache for immutable client assets
-   # resp["Cache-Control"] = "public, max-age=31536000, immutable"
-   # # Inline (not “download”)
-   # resp["Content-Disposition"] = f'inline; filename="{safe_path.name}"'
-   # api_file()
-    resp["Cache-Control"] = "no-cache, must-revalidate"
-    # or the nuclear option:
-    # resp["Cache-Control"] = "no-store"
-    resp["Content-Disposition"] = f'inline; filename="{safe_path.name}"'
-    return resp
 
 @csrf_exempt
-def updater_php(request):
-    return updater(request)
+@require_POST
+def updater_manifest_legacy(request):
+    # Kept so clients still configured with the old MyAAC-era Services.updater URL
+    # (https://retrowarot.com/api/updater.php) keep working without a client-side change.
+    files_url = request.build_absolute_uri("/api")
+    return _manifest_response(request, files_url)
+
+
+def updater_files(request, path):
+    # This directory still has the old MyAAC PHP scripts sitting in it (status.php,
+    # botlogin.php, updater.php); make sure we only ever serve real client assets.
+    top_level = path.lstrip("/").split("/", 1)[0]
+    if top_level not in FILES_AND_DIRS:
+        raise Http404
+    if not _is_client_file(Path(path).parts or ("",)):
+        raise Http404
+    return static_serve(request, path, document_root=FILES_DIR)

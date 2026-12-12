@@ -1,0 +1,94 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'trail_report' %}">Item trail</a>{% if player %} &rsaquo; {{ player }}{% elif item %} &rsaquo; item {{ item }}{% endif %}</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<style>
+  table.trail { width: 100%; margin-bottom: 8px; }
+  table.trail td.n, table.trail th.n { text-align: right; white-space: nowrap; }
+  .flag { display: inline-block; font-size: 12px; padding: 1px 6px; margin: 1px 4px 1px 0; border-radius: 3px; border-left: 3px solid #d64545; background: var(--darkened-bg); }
+  .flag.good { border-color: #2e9e4f; }
+  .score { font-weight: bold; }
+  .score.hi { color: #d64545; }
+  details summary { cursor: pointer; }
+  .trail-search input { margin-right: 6px; }
+</style>
+<div class="bots-wrap">
+  <p class="bots-filters">
+    Period:
+    {% for key, label, s in periods %}<a href="?period={{ key }}{% if player %}&player={{ player|urlencode }}{% endif %}{% if item %}&item={{ item }}{% endif %}" class="{% if period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+  </p>
+  <form method="get" class="trail-search">
+    <input type="hidden" name="period" value="{{ period }}">
+    <input name="player" placeholder="Character name" value="{{ player }}">
+    <input name="item" placeholder="Item id" value="{{ item }}" size="8">
+    <button type="submit">Look up</button>
+    {% if player or item %}<a href="?period={{ period }}">back to the flags</a>{% endif %}
+  </form>
+
+  <p class="quiet">Where real players' items and gold go: trades, things dropped by one account and picked up by
+  another (handovers), parcels, loot, depot, and coins changing accounts (transfers, character sales). Worth is at NPC
+  prices; a coin counts as {{ coin_gold|floatformat:"0g" }} gold (an assumed rate). Bots are left out unless a player is on the other side.
+  {% if logging_since %}Recording since {{ logging_since }}.{% else %}<b>Nothing recorded yet: recording starts with the server build of 04/10.</b>{% endif %}</p>
+
+  <div class="bots-cards">
+    {% for k, n in counts.items %}<div class="bots-card"><b>{{ n }}</b><span>{{ k }}</span></div>{% endfor %}
+  </div>
+
+  {% if mode == "pairs" %}
+  <div class="bots-box">
+    <h2>Who gave to whom, most suspicious first</h2>
+    <p class="quiet">One row per giving account and receiving account, worth {{ 300 }} gold or more. Signs of selling outside the
+    game: value going one way only, new or low-level receivers, a receiver collecting from many accounts, a giver who logs
+    off right after. The same IP on both sides usually means one person moving its own things.</p>
+    <table class="trail"><thead><tr><th class="n">Score</th><th>Giver</th><th>Receiver</th><th class="n">Given</th><th class="n">of it, coins</th><th class="n">Back</th><th>Signs</th></tr></thead><tbody>
+    {% for p in pairs %}
+      <tr>
+        <td class="n"><span class="score {% if p.score >= 4 %}hi{% endif %}">{{ p.score }}</span></td>
+        <td><a href="?period={{ period }}&player={{ p.giver.p|urlencode }}">{{ p.giver.p }}</a> <span class="quiet">lv {{ p.giver.lv }}</span></td>
+        <td><a href="?period={{ period }}&player={{ p.getter.p|urlencode }}">{{ p.getter.p }}</a> <span class="quiet">lv {{ p.getter.lv }}</span></td>
+        <td class="n">{{ p.given|floatformat:"0g" }}</td>
+        <td class="n">{% if p.coins %}{{ p.coins|floatformat:"0g" }}{% endif %}</td>
+        <td class="n">{{ p.back|floatformat:"0g" }}</td>
+        <td>{% for kind, text in p.flags %}<span class="flag {{ kind }}">{{ text }}</span>{% endfor %}
+          <details><summary class="quiet">{{ p.events|length }} transfer{{ p.events|length|pluralize }}</summary>
+          <table class="trail"><tbody>{% for e in p.events %}<tr><td>{{ e.when }}</td><td>{{ e.k }}</td><td>{{ e.items }}</td><td class="n">{{ e.v|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table>
+          </details></td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="quiet">Nothing worth flagging in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
+
+  {% if mode == "player" %}
+  <div class="bots-box">
+    <h2>{{ player }}</h2>
+    <table class="trail"><thead><tr><th>When</th><th>What</th><th>Items</th><th class="n">Worth</th><th>With</th><th>IP</th><th>Where</th></tr></thead><tbody>
+    {% for r in rows %}
+      <tr><td>{{ r.when }}</td><td>{{ r.k }}{% if r.corpse %} <span class="quiet">({{ r.corpse }})</span>{% endif %}</td>
+        <td>{{ r.items }}{% if r.back %}<br><span class="quiet">back: {{ r.back }}</span>{% endif %}</td>
+        <td class="n">{{ r.v|floatformat:"0g" }}{% if r.v_back %}<br><span class="quiet">{{ r.v_back|floatformat:"0g" }}</span>{% endif %}</td>
+        <td>{% if r.other %}<a href="?period={{ period }}&player={{ r.other|urlencode }}">{{ r.other }}</a>{% endif %}</td>
+        <td class="quiet">{{ r.ip }}</td>
+        <td class="quiet">{% if r.where %}{{ r.where.x }},{{ r.where.y }},{{ r.where.z }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="7" class="quiet">Nothing recorded for this character in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
+
+  {% if mode == "item" %}
+  <div class="bots-box">
+    <h2>Item {{ item }}{% if history %}: {{ history.0.name }}{% endif %}</h2>
+    <p class="quiet">Every time this kind of item was looted or changed hands, oldest first. For a rare item that is its path
+    from holder to holder; for a common one it mixes many copies.</p>
+    <table class="trail"><thead><tr><th>When</th><th>What</th><th class="n">How many</th><th>From</th><th>To</th><th class="n">Worth</th></tr></thead><tbody>
+    {% for r in history %}
+      <tr><td>{{ r.when }}</td><td>{{ r.k }}</td><td class="n">{{ r.n }}</td>
+        <td>{% if r.from %}<a href="?period={{ period }}&player={{ r.from|urlencode }}">{{ r.from }}</a>{% endif %}</td>
+        <td>{% if r.to %}<a href="?period={{ period }}&player={{ r.to|urlencode }}">{{ r.to }}</a>{% endif %}</td>
+        <td class="n">{{ r.v|floatformat:"0g" }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="quiet">Nothing recorded for this item in this period.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

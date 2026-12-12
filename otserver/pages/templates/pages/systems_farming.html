@@ -1,0 +1,74 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Farming{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Farming</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">FARMING</h3>
+    <p class="muted systems-intro">
+      Farming has no crafting station and no level: you grow crops on <b>farming plots in your own house</b> with
+      <b>seed bags</b>. It grows the vegetables, fruit and grain that <a href="{% url 'systems_cooking' %}">Cooking</a> needs.
+    </p>
+
+    <div class="farm-start">
+      <h4 class="farm-start__title">How to start planting</h4>
+      <ol class="farm-steps">
+        <li><b>Get a house.</b> Farming plots can only be laid out inside a house you own or rent.</li>
+        <li><b>Buy farming plots in the in-game Store</b> (Store &rarr; <i>Farming &amp; Cooking</i>). They're cheap &mdash; one plot holds one
+          plant, so buy a few: <b>1 plot for 3 coins</b>, <b>5 for 12</b>, <b>10 for 20</b>.</li>
+        <li><b>Lay them out:</b> put a package on the floor of your house and use it. It turns into a patch of dirt.</li>
+        <li><b>Buy seed bags</b> from {% if vendor %}{{ vendor }}{% else %}Fennimore{% endif %}, the seed merchant in <b>Thais</b>,
+          on the street just south of Frodo's inn. Say <i>"seeds"</i> to see what he sells.</li>
+        <li><b>Plant:</b> use a seed bag on a dirt patch. A dirt pile appears{% if pile_delay %}, and after about {{ pile_delay }} the seed sprouts{% endif %}.</li>
+        <li><b>Let it grow.</b> It grows on its own through a few stages &mdash; no watering or tending needed.</li>
+        <li><b>Harvest:</b> use the fully grown plant. You get a random amount of its produce, within the range below. The dirt
+          stays, so you can plant again right away.</li>
+      </ol>
+    </div>
+    {% if show_space %}
+    <p class="muted systems-intro">
+      <b>Room to grow:</b> a plant reserves the space of its fully grown size from the moment it's planted, shown in the
+      <i>Space</i> column. A seed can't be planted where its space would overlap another plant, so give big trees some distance.
+    </p>
+    {% endif %}
+
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr><th>Plant</th><th>Seed bag</th>{% if show_space %}<th class="num">Space</th>{% endif %}<th class="num">Fully grown after</th><th>Harvest</th></tr>
+        </thead>
+        <tbody>
+          {% for p in plants %}
+          <tr>
+            <td>
+              <span class="systems-name">
+                <img src="{% static 'assets/img/items/' %}{{ p.terminalId }}.gif" onerror="this.remove()" alt="">
+                <b>{{ p.name }}</b>
+              </span>
+            </td>
+            <td>
+              <span class="item-chip">
+                <img src="{% static 'assets/img/items/' %}{{ p.bagId }}.gif" onerror="this.remove()" alt="">
+                {{ p.bagName }}{% if p.bagPrice %} &middot; {{ p.bagPrice }}g{% endif %}
+              </span>
+            </td>
+            {% if show_space %}<td class="num">{{ p.space }}</td>{% endif %}
+            <td class="num">{{ p.growDisplay }}</td>
+            <td>
+              <span class="item-chip">
+                <img src="{% static 'assets/img/items/' %}{{ p.yieldId }}.gif" onerror="this.remove()" alt="">
+                <b>{{ p.yieldRange }}&times;</b> {{ p.yieldName }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

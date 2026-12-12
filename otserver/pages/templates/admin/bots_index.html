@@ -1,0 +1,15 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<div class="module" style="margin-bottom:20px">
+  <table style="width:100%"><caption><a href="{% url 'bots_overview' %}" class="section">Server</a></caption>
+    <tr><th scope="row"><a href="{% url 'gm_report' %}">AI GM (server health, alerts, Help answers, daily summary)</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'bots_overview' %}">What the bots are doing</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'economy_report' %}">Economy report (gold and coins)</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'runes_report' %}">Runes made (how many, by whom, and who is making them now)</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'stalls_report' %}">Stalls (where each stands, who opened it, what it sells)</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'trail_report' %}">Item trail (who gives what to whom: selling outside the game)</a></th><td></td></tr>
+    <tr><th scope="row"><a href="{% url 'pix_admin' %}">Pix claims to confirm</a></th><td></td></tr>
+  </table>
+</div>
+{{ block.super }}
+{% endblock %}

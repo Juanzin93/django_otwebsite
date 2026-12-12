@@ -1,0 +1,66 @@
+{% extends "pages/index.html" %}
+{% block title %}Create Account{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">CREATE ACCOUNT</h3>
+
+    <div class="login">
+      {% if inviter %}
+        <p class="register__invite">You were invited by <b>{{ inviter }}</b>.
+          Reach level {{ reward_level }}{% if friend_coins %} and you both get coins: {{ friend_coins }} for you{% endif %}.</p>
+      {% endif %}
+
+      {% for e in errors %}<div class="alert alert--error">{{ e }}</div>{% endfor %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="register__trap" aria-hidden="true">
+          <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+
+        <label for="id_email">Email</label>
+        <input id="id_email" class="input" type="email" name="email" value="{{ form.email }}" required autocomplete="email">
+
+        <label for="id_password">Password</label>
+        <input id="id_password" class="input" type="password" name="password" minlength="6" maxlength="64" required
+               autocomplete="new-password">
+
+        <label for="id_password2">Password again</label>
+        <input id="id_password2" class="input" type="password" name="password2" minlength="6" maxlength="64" required
+               autocomplete="new-password">
+
+        <label for="id_name">Your first character's name</label>
+        <input id="id_name" class="input" type="text" name="name" value="{{ form.name }}"
+               minlength="3" maxlength="25" placeholder="e.g. Sir Galahad" required>
+
+        <div style="margin:10px 0">
+          <label style="display:inline-flex; gap:6px; align-items:center; margin-right:16px;">
+            <input type="radio" name="sex" value="1" {% if form.sex != "0" %}checked{% endif %}> Male
+          </label>
+          <label style="display:inline-flex; gap:6px; align-items:center;">
+            <input type="radio" name="sex" value="0" {% if form.sex == "0" %}checked{% endif %}> Female
+          </label>
+        </div>
+
+        <label style="display:flex; gap:8px; align-items:flex-start; margin:10px 0;">
+          <input type="checkbox" name="terms" value="1" required>
+          <span>I have read and accept the <a href="{% url 'rules' %}" target="_blank">rules</a>.</span>
+        </label>
+
+        <p class="muted">You get an account number on the next page: you log in to the game with it and this password.</p>
+
+        <div class="login__actions">
+          <button class="btn btn--gold" type="submit">Create account</button>
+          <a class="btn btn--ghost" href="{% url 'login' %}">Already have an account?</a>
+        </div>
+      </form>
+    </div>
+  </section>
+</main>
+<style>
+  .register__trap { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+  .register__invite { background:rgba(46,134,222,.12); border:1px solid rgba(46,134,222,.4); padding:8px 10px; border-radius:6px; }
+</style>
+{% endblock %}

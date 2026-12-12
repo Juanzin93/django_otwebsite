@@ -1,0 +1,29 @@
+{% comment %}A <span class="news-countdown" data-until="..."> in a post counts down to that moment: a date (YYYY-MM-DD, counted in days) or a full time with its zone (2026-10-17T22:00:00Z).{% endcomment %}
+<script>
+(function () {
+  var boxes = document.querySelectorAll('.news-countdown[data-until]');
+  function tick() {
+    boxes.forEach(function (el) {
+      var v = el.getAttribute('data-until'), text, live;
+      if (v.indexOf('T') < 0) {
+        var p = v.split('-'), until = new Date(+p[0], +p[1] - 1, +p[2]);
+        var today = new Date(); today.setHours(0, 0, 0, 0);
+        var days = Math.round((until - today) / 86400000);
+        text = days > 1 ? days + ' days to go' : days === 1 ? 'Tomorrow!' : days === 0 ? 'Today!' : 'Open now!';
+        live = days <= 0;
+      } else {
+        var s = Math.floor((new Date(v) - new Date()) / 1000);
+        live = s <= 0;
+        if (live) { text = 'Open now!'; }
+        else {
+          var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+          text = d > 0 ? d + 'd ' + h + 'h ' + m + 'm to go' : h > 0 ? h + 'h ' + m + 'm ' + sec + 's to go' : m + 'm ' + sec + 's to go';
+        }
+      }
+      el.textContent = text;
+      el.classList.toggle('is-live', live);
+    });
+  }
+  if (boxes.length) { tick(); setInterval(tick, 1000); }
+})();
+</script>

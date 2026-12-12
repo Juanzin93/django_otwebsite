@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; AI character: self-review</div>{% endblock %}
+{% block content %}
+{% if messages %}<ul class="messagelist">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p>Cedric looks over his own play, tries changes on copies of himself, and keeps what proves better. A change that goes live is on
+trial for a day and is undone by itself if he earns much less or dies more. Last update: {{ updated }}{% if stale %} <b>(not running?)</b>{% endif %}.</p>
+<form method="post">{% csrf_token %}
+  {% if d.paused %}<button name="do" value="resume" class="button default">Resume</button> <b>Paused.</b>
+  {% else %}<button name="do" value="pause" class="button">Pause tests and new changes</button>{% endif %}
+</form>
+
+<h2 style="margin-top:20px">Now</h2>
+<table style="width:100%"><tbody>
+  {% if d.trial %}<tr><td>On trial, live</td><td>{{ d.trial.words }}</td><td>{% include "admin/ai_veto.html" with id=d.trial.id %}</td></tr>{% endif %}
+  {% if d.experiment %}<tr><td>Testing on copies</td><td>{{ d.experiment.words }}<br><small>{{ d.experiment.title }}; {{ d.experiment.pairs|length }} pairs so far{% if d.experiment.chance %}, {{ d.experiment.chance }} likely better{% endif %}</small></td><td>{% include "admin/ai_veto.html" with id=d.experiment.id %}</td></tr>{% endif %}
+  {% for q in d.queue %}<tr><td>Waiting</td><td>{{ q.words }}<br><small>{{ q.title }}</small></td><td>{% include "admin/ai_veto.html" with id=q.id %}</td></tr>{% endfor %}
+  {% for k in d.kept %}<tr><td>Kept</td><td>{{ k.words }}</td><td>{% include "admin/ai_veto.html" with id=k.id %}</td></tr>{% endfor %}
+  {% if not d.trial and not d.experiment and not d.queue and not d.kept %}<tr><td>Nothing yet.</td></tr>{% endif %}
+</tbody></table>
+
+<h2 style="margin-top:20px">Needs the program changed</h2>
+<table style="width:100%"><tbody>
+  {% for b in d.bugs %}<tr><td>{{ b.title }}<details><summary>log</summary>{% for l in b.lines %}<code>{{ l }}</code><br>{% endfor %}</details></td></tr>
+  {% empty %}<tr><td>Nothing reported.</td></tr>{% endfor %}
+</tbody></table>
+
+<h2 style="margin-top:20px">Journal</h2>
+<table style="width:100%"><tbody>
+  {% for e in entries %}<tr><td style="white-space:nowrap">{{ e.when }}</td><td>{{ e.kind }}</td><td>{{ e.text }}
+    {% if e.expect %}<br><small>Expects: {{ e.expect }}</small>{% endif %}
+    {% if e.details %}<details><summary>details</summary>{% for l in e.details %}<small>{{ l }}</small><br>{% endfor %}</details>{% endif %}</td></tr>
+  {% empty %}<tr><td>Nothing yet.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

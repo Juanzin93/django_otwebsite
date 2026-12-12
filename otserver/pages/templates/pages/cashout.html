@@ -1,0 +1,59 @@
+{% extends "pages/index.html" %}
+{% block title %}Cash Out{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel">
+    <h3 class="panel__title">CASH OUT COINS</h3>
+    <p>Turn your coins into crypto: <b>1 coin = ${{ rate }}</b>, paid in USDT (Tron) or USDC (Polygon) to your own wallet.
+      Staff send it by hand, usually within 48 hours.</p>
+    <ul class="kv">
+      <li><span>Your coins:</span> <b>{{ b.coins }}</b></li>
+      <li><span>Can cash out now:</span> <b>{{ b.withdrawable }}</b> coins</li>
+      {% if b.on_hold %}<li><span>On hold:</span> <b>{{ b.on_hold }}</b> coins bought in the last {{ hold_days }} days</li>{% endif %}
+      <li><span>Left this month:</span> <b>${{ b.left_usd }}</b> of ${{ max_usd }} per 30 days</li>
+    </ul>
+    <p class="muted">Minimum ${{ min_usd }}. Coins you bought are held for {{ hold_days }} days before they can be cashed out;
+      coins from selling characters or from rewards can be cashed out right away. Double-check your address and network:
+      crypto sent to a wrong address cannot be recovered.</p>
+
+    <form method="post" class="login" style="margin-top:12px;">
+      {% csrf_token %}
+      <label for="coins">Coins</label>
+      <input class="input" id="coins" name="coins" type="number" min="1" max="{{ b.withdrawable }}" required
+             oninput="document.getElementById('usd').textContent=(Math.floor(this.value*{{ rate }}*100)/100).toFixed(2)">
+      <p class="muted">You receive: <b>$<span id="usd">0.00</span></b></p>
+      <label for="network">Network</label>
+      <select class="input" id="network" name="network">
+        {% for key, n in networks.items %}<option value="{{ key }}">{{ n.name }}</option>{% endfor %}
+      </select>
+      <label for="address">Your wallet address</label>
+      <input class="input" id="address" name="address" type="text" required autocomplete="off" spellcheck="false">
+      <label style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+        <input type="checkbox" name="adult" value="1" required> I am 18 or older and this wallet is mine.
+      </label>
+      <div class="login__actions">
+        <button class="btn btn--blue" type="submit">Request cash out</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">YOUR REQUESTS</h3>
+    {% if history %}
+      <ul class="kv">
+        {% for h in history %}
+          <li><span>#{{ forloop.revcounter }}</span>
+            <b>{{ h.coins }} coins &rarr; ${{ h.usd }}</b> &middot; {{ h.network_name }} &middot;
+            {% if h.status == "paid" %}<b>paid</b> <small><code>{{ h.txid|truncatechars:24 }}</code></small>
+            {% elif h.status == "rejected" %}rejected, coins returned{% if h.note %} ({{ h.note }}){% endif %}
+            {% else %}waiting for staff{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No cash outs yet.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

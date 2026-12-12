@@ -1,0 +1,12 @@
+{% load static %}
+<li class="item-node">
+  <img class="item-node__icon" src="{% static 'assets/img/items/' %}{{ node.itemtype }}.gif" width="24" height="24" alt="">
+  <span class="item-node__label">#{{ node.itemtype }}{% if node.count > 1 %} x{{ node.count }}{% endif %}</span>
+  {% if node.children %}
+    <ul class="item-tree">
+      {% for child in node.children %}
+        {% include "partials/_item_node.html" with node=child %}
+      {% endfor %}
+    </ul>
+  {% endif %}
+</li>

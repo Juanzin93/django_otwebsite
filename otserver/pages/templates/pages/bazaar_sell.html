@@ -5,6 +5,10 @@
 <main class="col col--center">
   <section class="panel panel--parchment">
     <h3 class="panel__title">LIST CHARACTER ON BAZAAR</h3>
+    <p>Sell a character for <b>coins</b> (an auction){% if crypto_enabled %}, for <b>crypto</b> (a fixed price in USDC/USDT,
+      paid straight to your wallet){% endif %}{% if p2p_enabled %}, <b>directly</b> (the buyer pays you by Zelle, Cash App, Venmo, PayPal, Pix...){% endif %}{% if mp_enabled %}, or for <b>reais</b> (a fixed price paid with Pix to your Mercado Pago){% endif %}.
+      While it is for sale nobody can log in to the character; if it does not sell, it comes back to your account.
+      When it sells, you receive the final price minus our fee of <b>{{ bazaar_fee }}%</b>.</p>
 
     <form method="post" class="login">
       {% csrf_token %}
@@ -17,20 +21,92 @@
         {% endfor %}
       </select>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px;">
+      {% if p2p_enabled or mp_enabled or crypto_enabled %}
+      <label for="id_currency" style="margin-top:10px;">Sell for</label>
+      <select id="id_currency" name="currency"
+              onchange="for (const k of ['coins','p2p','crypto','brl']) { const el = document.getElementById(k + '-fields'); if (el) el.hidden = this.value !== k; }">
+        <option value="coins">Coins (auction)</option>
+        {% if p2p_enabled %}<option value="p2p">Direct payment: Zelle, Cash App, Venmo, PayPal, Pix... (fixed price)</option>{% endif %}
+        {% if crypto_enabled %}<option value="crypto">Crypto: USDC / USDT on Polygon (fixed price)</option>{% endif %}
+        {% if mp_enabled %}<option value="brl" {% if not mp_connected %}disabled{% endif %}>Reais (Pix, fixed price){% if not mp_connected %} — connect Mercado Pago first{% endif %}</option>{% endif %}
+      </select>
+      {% else %}
+      <input type="hidden" name="currency" value="coins">
+      {% endif %}
+
+      <div id="coins-fields" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;">
         <div>
           <label for="id_min_bid">Minimum Bid (coins)</label>
-          <input id="id_min_bid" name="min_bid" type="number" min="1" step="1" required>
+          <input id="id_min_bid" name="min_bid" type="number" min="1" step="1">
         </div>
         <div>
           <label for="id_buyout">Buyout (coins)</label>
           <input id="id_buyout" name="buyout" type="number" min="0" step="1" placeholder="Optional">
         </div>
-        <div>
-          <label for="id_hours">Duration (hours)</label>
-          <input id="id_hours" name="hours" type="number" min="1" max="168" step="1" value="24">
-        </div>
       </div>
+
+      {% if crypto_enabled %}
+      <div id="crypto-fields" hidden style="margin-top:10px;">
+        <label for="id_price_usd">Price (US$, paid in USDC or USDT)</label>
+        <input id="id_price_usd" name="price_usd" type="number" min="{{ crypto_min }}" step="0.01" placeholder="e.g. 30.00">
+        <label for="id_payout_address">Your Polygon wallet address (where you get paid)</label>
+        <input id="id_payout_address" name="payout_address" type="text" placeholder="0x..." autocomplete="off" spellcheck="false">
+        <p class="muted">When the buyer pays, the character moves to them and you receive the price minus our fee of
+          {{ crypto_fee }}% (at least US$ {{ crypto_min_fee }}) in the same coin they paid with, usually within minutes.
+          Use a wallet that supports Polygon (MetaMask, Trust Wallet, Binance...). Crypto sent to a wrong address is lost.
+          <a href="{% url 'guide_crypto' %}" target="_blank">How to get a Polygon address and turn it into money</a>.</p>
+        <label style="display:flex; gap:8px; align-items:center;">
+          <input type="checkbox" name="adult_crypto" value="1"> I am 18 or older and this wallet is mine.
+        </label>
+      </div>
+      {% endif %}
+
+{% if p2p_enabled %}
+      <div id="p2p-fields" hidden style="margin-top:10px;">
+        <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+          <div><label for="id_p2p_currency">Currency</label>
+            <select id="id_p2p_currency" name="p2p_currency"><option value="USD">US$</option><option value="BRL">R$</option></select></div>
+          <div><label for="id_p2p_price">Price</label>
+            <input id="id_p2p_price" name="p2p_price" type="number" min="5" step="0.01" placeholder="e.g. 50.00"></div>
+        </div>
+        <p style="margin:10px 0 4px;"><b>How can the buyer pay you?</b> Tick each one and write your handle. Buyers only see these after
+          they reserve the character.</p>
+        {% for key, m in p2p_methods.items %}
+          <div style="display:flex; gap:8px; align-items:center; margin:4px 0;">
+            <label style="min-width:130px;"><input type="checkbox" name="p2p_method_{{ key }}" value="1"> {{ m.0 }}</label>
+            <input class="input" name="p2p_handle_{{ key }}" placeholder="your {{ m.1 }}" style="flex:1;">
+          </div>
+        {% endfor %}
+        <p class="muted">Venmo and PayPal payments can be reversed by the payer: if you accept them, ask for "Friends &amp; Family",
+          at your own risk. Zelle, Cash App and Pix can't be reversed.</p>
+        <p style="margin:10px 0 4px;"><b>How can buyers contact you?</b> (to send you the receipt or ask questions; logged-in players see it)</p>
+        {% for key, name in p2p_contacts.items %}
+          <div style="display:flex; gap:8px; align-items:center; margin:4px 0;">
+            <label style="min-width:130px;">{{ name }}</label><input class="input" name="p2p_contact_{{ key }}" style="flex:1;">
+          </div>
+        {% endfor %}
+        <p class="muted">The buyer pays you directly; you press "I received it" in <a href="{% url 'account_trades' %}">My trades</a>
+          and only then the character moves. Our fee is paid in coins: {{ p2p_fee }}% of the price (at least {{ p2p_min_fee }} coins),
+          taken when you list and given back if it does not sell.</p>
+        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" name="adult_p2p" value="1"> I am 18 or older.</label>
+      </div>
+
+{% endif %}
+
+      {% if mp_enabled %}
+      <div id="brl-fields" hidden style="margin-top:10px;">
+        <label for="id_price_brl">Price (R$)</label>
+        <input id="id_price_brl" name="price_brl" type="number" min="{{ min_brl }}" step="0.01" placeholder="e.g. 150.00">
+        <p class="muted">The buyer pays with Pix and the money goes to your Mercado Pago, minus our fee of {{ fee_percent }}%
+          (at least R$ {{ min_fee }}). The character moves to the buyer as soon as the payment is approved.</p>
+        <label style="display:flex; gap:8px; align-items:center;">
+          <input type="checkbox" name="adult" value="1"> I am 18 or older.
+        </label>
+      </div>
+      {% endif %}
+
+      <label for="id_hours" style="margin-top:10px;">Duration (hours)</label>
+      <input id="id_hours" name="hours" type="number" min="1" max="168" step="1" value="24">
 
       <label for="id_comment" style="margin-top:10px;">Comment</label>
       <textarea id="id_comment" name="comment" rows="3" placeholder="Optional note for buyers"></textarea>
@@ -41,5 +117,25 @@
       </div>
     </form>
   </section>
+
+  {% if mp_enabled %}
+  <section class="panel">
+    <h3 class="panel__title">MERCADO PAGO</h3>
+    {% if mp_connected %}
+      <p>Your Mercado Pago is connected: sales in reais are paid straight to it.</p>
+      <form method="post" action="{% url 'bazaar_mp_disconnect' %}">{% csrf_token %}
+        <button class="btn btn--gold" type="submit">Disconnect</button>
+      </form>
+    {% else %}
+      <p>To sell for reais, connect your own Mercado Pago account. You log in on Mercado Pago; we never see your password.</p>
+      <form method="get" action="{% url 'bazaar_mp_connect' %}">
+        <label style="display:flex; gap:8px; align-items:center;">
+          <input type="checkbox" name="adult" value="1" required> I am 18 or older.
+        </label>
+        <button class="btn btn--blue" type="submit" style="margin-top:8px;">Connect Mercado Pago</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
 </main>
 {% endblock %}

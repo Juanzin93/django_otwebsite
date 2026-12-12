@@ -1,0 +1,66 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Runes made</div>{% endblock %}
+{% block content %}
+{% include "admin/bots/_style.html" %}
+<style>
+  table.runes { width: 100%; margin-bottom: 8px; }
+  table.runes td.n, table.runes th.n { text-align: right; white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9aa0a6; margin-right: 6px; }
+  .dot.on { background: #2e9e4f; }
+  .tagbot { font-size: 11px; text-transform: uppercase; color: var(--body-quiet-color); margin-left: 6px; }
+  .runes-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  @media (max-width: 700px) { .runes-cols { grid-template-columns: 1fr; } }
+</style>
+<div class="bots-wrap">
+  {% with live_seconds=60 %}{% include "admin/bots/_live.html" %}{% endwith %}
+  <p class="bots-filters">
+    Period:
+    {% for key, label, s in periods %}<a href="?period={{ key }}&who={{ who }}" class="{% if period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+    &nbsp;&nbsp; Who:
+    {% for key, label in whos %}<a href="?period={{ period }}&who={{ key }}" class="{% if who == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+  </p>
+
+  <div id="bots-live">
+  <p class="quiet">Runes conjured from blank runes: how many, of which kind and by whom.
+  {% if counted_from %}The game server counts every rune, players' and bots', since {{ counted_from }}; before that only the bots' own records exist.
+  {% else %}<b>The game server starts counting with the build of 05/10; until a rune is made, only the bots' own earlier records show.</b>{% endif %}</p>
+
+  <div class="bots-cards">
+    <div class="bots-card"><b>{{ total_runes|floatformat:"0g" }}</b><span>runes made in period</span></div>
+    <div class="bots-card"><b>{{ total_charges|floatformat:"0g" }}</b><span>charges in them</span></div>
+    <div class="bots-card"><b>{{ total_makers }}</b><span>characters made them</span></div>
+    <div class="bots-card"><b>{{ making|length }}</b><span>making runes now</span></div>
+  </div>
+
+  <div class="bots-box">
+    <h2>Making runes now</h2>
+    <p class="quiet">Whoever made a rune in the last {{ making_minutes }} minutes, latest first.</p>
+    <table class="runes"><thead><tr><th>Character</th><th class="n">Level</th><th class="n">Magic level</th><th>Making</th><th class="n">Runes in the last hour</th><th>Last one</th></tr></thead><tbody>
+    {% for r in making %}
+      <tr><td><span class="dot {% if r.online %}on{% endif %}" title="{% if r.online %}online{% else %}offline{% endif %}"></span>{{ r.name }}{% if r.bot %}<span class="tagbot">bot</span>{% endif %}</td>
+        <td class="n">{% if r.lv %}{{ r.lv }}{% endif %}</td><td class="n">{% if r.ml %}{{ r.ml }}{% endif %}</td>
+        <td>{{ r.rune }}</td><td class="n">{{ r.hour }}</td><td>{{ r.ago }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="quiet">Nobody has made a rune in the last {{ making_minutes }} minutes.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+
+  <div class="runes-cols">
+    <div class="bots-box">
+      <h2>By rune</h2>
+      <table class="runes"><thead><tr><th>Rune</th><th class="n">Made</th><th class="n">Charges</th><th class="n">Made by</th></tr></thead><tbody>
+      {% for k in kinds %}<tr><td>{{ k.name }}</td><td class="n">{{ k.runes|floatformat:"0g" }}</td><td class="n">{{ k.charges|floatformat:"0g" }}</td><td class="n">{{ k.makers }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="quiet">No runes made in this period.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="bots-box">
+      <h2>By character</h2>
+      <table class="runes"><thead><tr><th>Character</th><th class="n">Runes</th><th class="n">Charges</th><th>Of which</th><th>Last one</th></tr></thead><tbody>
+      {% for m in makers %}<tr><td>{{ m.name }}{% if m.bot %}<span class="tagbot">bot</span>{% endif %}</td><td class="n">{{ m.runes|floatformat:"0g" }}</td>
+        <td class="n">{{ m.charges|floatformat:"0g" }}</td><td>{{ m.kinds_text }}</td><td>{{ m.last_text }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="quiet">No runes made in this period.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  </div>
+</div>
+{% endblock %}

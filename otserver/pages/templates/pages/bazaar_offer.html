@@ -3,7 +3,7 @@
 {% block content %}
 <main class="col col--center">
   <section class="panel panel--parchment">
-    <h3 class="panel__title">AUCTION</h3>
+    <h3 class="panel__title">{% if o.currency == "coins" %}AUCTION{% else %}FOR SALE{% endif %}</h3>
 
     <div class="auction">
       <div class="auction__left">
@@ -15,15 +15,101 @@
           </div>
         </div>
 
+      {% if o.currency == "brl" %}
+        <div class="prices">
+          <div>Price: <b>R$ {{ o.price_brl }}</b> <small>paid with Pix</small></div>
+          <div>{% if o.status == "active" %}Ends in: <span class="countdown" data-end="{{ o.end_time }}"></span>{% else %}<b>{{ o.status|capfirst }}</b>{% endif %}</div>
+        </div>
+        {% if o.status == "active" %}
+          {% if not mp_enabled %}
+            <p class="muted">Buying for reais is not switched on right now.</p>
+          {% elif request.user.is_authenticated %}
+            <button class="btn btn--blue" id="buy-pix" data-url="{% url 'bazaar_buy_brl' o.id %}" data-status="{% url 'bazaar_buy_status' %}">Buy with Pix</button>
+            <p class="muted">The character moves to your account as soon as the payment is approved. Log out of the game first.</p>
+            <div id="pix-box" hidden style="margin-top:12px;">
+              <p id="pix-amount"></p>
+              <img id="pix-qr" alt="Pix QR code" width="220" height="220">
+              <textarea id="pix-code" rows="3" readonly style="width:100%;"></textarea>
+              <button class="btn btn--gold" type="button" onclick="navigator.clipboard.writeText(document.getElementById('pix-code').value); this.textContent='Copied';">Copy Pix code</button>
+              <p class="muted" id="pix-status">Waiting for the payment...</p>
+            </div>
+            <script>
+            (function () {
+              const btn = document.getElementById('buy-pix');
+              const csrf = document.querySelector('[name=csrfmiddlewaretoken]') || {value: '{{ csrf_token }}'};
+              btn.addEventListener('click', async function () {
+                btn.disabled = true;
+                const r = await fetch(btn.dataset.url, {method: 'POST', headers: {'X-CSRFToken': csrf.value}});
+                const d = await r.json();
+                if (!r.ok) { alert(d.error || 'Something went wrong.'); btn.disabled = false; return; }
+                document.getElementById('pix-box').hidden = false;
+                document.getElementById('pix-amount').textContent = 'R$ ' + d.amount + ' (valid for ' + d.minutes + ' minutes)';
+                if (d.qr_image) document.getElementById('pix-qr').src = 'data:image/png;base64,' + d.qr_image;
+                document.getElementById('pix-code').value = d.qr_code || '';
+                const poll = setInterval(async function () {
+                  const s = await (await fetch(btn.dataset.status + '?id=' + d.id)).json();
+                  if (s.status === 'approved') {
+                    clearInterval(poll);
+                    document.getElementById('pix-status').textContent = 'Paid! The character is on your account now.';
+                    setTimeout(function () { location.reload(); }, 2500);
+                  } else if (['cancelled', 'rejected', 'expired'].includes(s.status)) {
+                    clearInterval(poll);
+                    document.getElementById('pix-status').textContent = 'The Pix charge ended (' + s.status + '). You can try again.';
+                    btn.disabled = false;
+                  }
+                }, 5000);
+              });
+            })();
+            </script>
+          {% else %}
+            <p class="muted">Log in to buy.</p>
+          {% endif %}
+        {% endif %}
+      {% elif o.currency == "crypto" %}
+        <div class="prices">
+          <div>Price: <b>US$ {{ o.price_usd }}</b> <small>in USDC or USDT on Polygon</small></div>
+          <div>{% if o.status == "active" %}Ends in: <span class="countdown" data-end="{{ o.end_time }}"></span>{% else %}<b>{{ o.status|capfirst }}</b>{% endif %}</div>
+        </div>
+        {% if o.status == "active" %}
+          <p class="muted">Crypto payments are not offered.</p>
+        {% endif %}
+      {% elif o.currency == "p2p" %}
+        <div class="prices">
+          <div>Price: <b>{{ p2p.symbol }} {{ o.p2p_price }}</b> <small>paid directly to the seller</small></div>
+          <div>Accepts: {% for m in p2p.methods %}<b>{{ m.name }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+          <div>{% if o.status == "active" %}Ends in: <span class="countdown" data-end="{{ o.end_time }}"></span>{% else %}<b>{{ o.status|capfirst }}</b>{% endif %}</div>
+        </div>
+        {% if request.user.is_authenticated and p2p.contact %}
+          <p class="muted">Seller's contact: {% for c in p2p.contact %}<b>{{ c.kind }}</b> {{ c.value }}{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% if o.status == "active" %}
+          {% if not request.user.is_authenticated %}
+            <p class="muted">Log in to buy.</p>
+          {% elif o.reserved_by|stringformat:"s" == request.user.username and o.reserved_until > now %}
+            <p>You reserved this character: <a class="btn btn--blue" href="{% url 'account_trades' %}">see how to pay</a></p>
+          {% elif o.reserved_until > now %}
+            <p class="muted">Someone is buying this character right now.</p>
+          {% else %}
+            <form method="post" action="{% url 'p2p_reserve' o.id %}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">{% csrf_token %}
+              <select name="method">{% for m in p2p.methods %}<option value="{{ m.method }}">{{ m.name }}</option>{% endfor %}</select>
+              <button class="btn btn--blue" type="submit">Reserve and pay</button>
+            </form>
+            <p class="muted">You get {{ p2p_pay_minutes|default:"60" }} minutes to pay the seller in your app; the seller's details show after you reserve.
+              The character moves to you when the seller confirms the money arrived; if something goes wrong, staff decide and the
+              character stays locked meanwhile.{% if p2p.any_reversible %} Never use "Goods &amp; Services" disputes to take the money back: that is a ban.{% endif %}</p>
+          {% endif %}
+        {% endif %}
+      {% else %}
        <div class="prices">
         <div>Minimum bid: <b>{{ o.min_bid }}</b> <small>coins</small></div>
         <div>Current bid: <b>{{ o.current_bid|default:o.min_bid }}</b> <small>coins</small></div>
         {% if o.buyout %}
           <div>Buyout: <b>{{ o.buyout }}</b> <small>coins</small></div>
         {% endif %}
-        <div>Ends in: <span class="countdown" data-end="{{ o.end_time }}"></span></div>
+        <div>{% if o.status == "active" %}Ends in: <span class="countdown" data-end="{{ o.end_time }}"></span>{% else %}<b>{{ o.status|capfirst }}</b>{% endif %}</div>
       </div>
 
+      {% if o.status == "active" %}
       {% if request.user.is_authenticated %}
       <form method="post" action="{% url 'bazaar_bid' o.id %}" class="bid-form">{% csrf_token %}
         <input type="number" name="amount" min="{{ o.current_bid|default:o.min_bid|add:1 }}" placeholder="Your bid (coins)">
@@ -33,20 +119,24 @@
       {% else %}
         <p class="muted">Log in to bid.</p>
       {% endif %}
-
+      {% endif %}
+      {% endif %}
+      {% if o.comment %}<p><i>{{ o.comment }}</i></p>{% endif %}
 
         <h4 class="char__sub">Equipment / Inventory / Depot</h4>
-        {% include "partials/equipment_viewer.html" with equipment_json=o.equipment_json inventory_json=o.inventory_json depot_json=o.depot_json %}
+        {% include "partials/equipment_viewer.html" with equipment_json=o.equipment_json inventory=inventory depot=depot %}
       </div>
 
+      {% if o.currency == "coins" %}
       <aside class="auction__right">
         <h4 class="char__sub">Bid history</h4>
         <ul class="bids">
           {% for b in bids %}
-            <li><span class="amt">{{ b.amount }} gp</span> <small>{{ b.created_at|unixdatetime }}</small></li>
+            <li><span class="amt">{{ b.amount }} coins</span> <small>{{ b.created_at|unixdatetime }}</small></li>
           {% empty %}<li class="muted">No bids yet.</li>{% endfor %}
         </ul>
       </aside>
+      {% endif %}
     </div>
   </section>
 </main>

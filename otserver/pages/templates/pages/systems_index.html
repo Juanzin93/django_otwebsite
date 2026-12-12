@@ -1,0 +1,57 @@
+{% extends "pages/index.html" %}
+{% load static %}
+{% load i18n %}
+
+{% block title %}{% trans "Systems" %}{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">{% trans "SYSTEMS" %}</h3>
+    <p class="muted systems-intro">{% trans "Reference pages for Bestserverretro's custom systems — recipes, requirements and rewards, pulled directly from the live server data." %}</p>
+
+    <div class="systems-grid">
+      <a class="systems-card" style="--sys-accent:#c8763a" href="{% url 'systems_cooking' %}">
+        <span class="systems-card__icon">&#127859;</span>
+        <p class="systems-card__title">{% trans "Cooking" %}</p>
+        <p class="systems-card__desc">{% trans "Level 1-100 dishes across 5 oven ranks: buffs, seasonings and farm-fresh ingredients." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#4c7a3a" href="{% url 'systems_farming' %}">
+        <span class="systems-card__icon">&#127806;</span>
+        <p class="systems-card__title">{% trans "Farming" %}</p>
+        <p class="systems-card__desc">{% trans "Plant seed bags on dirt, let them grow, harvest ingredients for cooking and tailoring." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#7eb2ff" href="{% url 'systems_gates' %}">
+        <span class="systems-card__icon">&#127760;</span>
+        <p class="systems-card__title">{% trans "Gates" %}</p>
+        <p class="systems-card__desc">{% trans "Tiered instanced dungeons with a boss and loot table." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#e05a5a" href="{% url 'systems_refine' %}">
+        <span class="systems-card__icon">&#10024;</span>
+        <p class="systems-card__title">{% trans "Refining" %}</p>
+        <p class="systems-card__desc">{% trans "Upgrade equipped gear from +0 to +10, at a risk." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#c8a24a" href="{% url 'systems_playershop' %}">
+        <span class="systems-card__icon">&#128181;</span>
+        <p class="systems-card__title">{% trans "Player Shop" %}</p>
+        <p class="systems-card__desc">{% trans "Sell straight from your character, online or offline." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#9a9a9a" href="{% url 'systems_durability' %}">
+        <span class="systems-card__icon">&#128737;</span>
+        <p class="systems-card__title">{% trans "Durability &amp; Repairs" %}</p>
+        <p class="systems-card__desc">{% trans "Gear wears out with use; smiths in town repair it." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#6a6ae0" href="{% url 'systems_spells' %}">
+        <span class="systems-card__icon">&#10024;</span>
+        <p class="systems-card__title">{% trans "Spells" %}</p>
+        <p class="systems-card__desc">{% trans "Learn spells from NPC teachers; premium pays half." %}</p>
+      </a>
+      <a class="systems-card" style="--sys-accent:#3a8ac8" href="{% url 'systems_charmarket' %}">
+        <span class="systems-card__icon">&#128101;</span>
+        <p class="systems-card__title">{% trans "Character Market" %}</p>
+        <p class="systems-card__desc">{% trans "Sell and buy characters for coins, in game or on the website." %}</p>
+      </a>
+    </div>
+  </section>
+</main>
+{% endblock %}

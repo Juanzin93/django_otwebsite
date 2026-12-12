@@ -1,0 +1,43 @@
+<p class="quiet" id="bots-live-bar">
+  <span id="bots-live-dot" class="dot on"></span><span id="bots-live-state">Live</span>
+  &middot; updated <span id="bots-live-time"></span>
+  &middot; <a href="#" id="bots-live-toggle">pause</a>
+</p>
+<script>
+(function () {
+  var every = {{ live_seconds|default:10 }} * 1000;
+  var paused = false, busy = false, timer = null;
+  var dot = document.getElementById('bots-live-dot');
+  var state = document.getElementById('bots-live-state');
+  var stamp = document.getElementById('bots-live-time');
+  var toggle = document.getElementById('bots-live-toggle');
+  function now() { return new Date().toLocaleTimeString(); }
+  stamp.textContent = now();
+  function refresh() {
+    if (paused || busy || document.hidden) return;
+    busy = true;
+    fetch(window.location.href, {credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var fresh = doc.getElementById('bots-live');
+        var here = document.getElementById('bots-live');
+        if (fresh && here) here.innerHTML = fresh.innerHTML;
+        stamp.textContent = now();
+        dot.className = 'dot on'; state.textContent = 'Live';
+      })
+      .catch(function () { dot.className = 'dot'; state.textContent = 'Live (last update failed, retrying)'; })
+      .finally(function () { busy = false; });
+  }
+  toggle.addEventListener('click', function (e) {
+    e.preventDefault();
+    paused = !paused;
+    toggle.textContent = paused ? 'resume' : 'pause';
+    state.textContent = paused ? 'Paused' : 'Live';
+    dot.className = paused ? 'dot' : 'dot on';
+    if (!paused) refresh();
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+  timer = setInterval(refresh, every);
+})();
+</script>

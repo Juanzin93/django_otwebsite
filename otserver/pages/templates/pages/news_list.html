@@ -6,22 +6,29 @@
     <h3 class="panel__title">NEWS</h3>
 
     {% if posts %}
-      <ul class="news-list">
-        {% for n in posts %}
-          <li class="news-item">
-            <h4 class="news-item__title">
-              <a href="{% url 'news_detail' slug=n.slug %}">{{ n.title }}</a>
-            </h4>
+      {% for n in posts %}
+        {% if forloop.first and page_meta.page == 1 %}
+          {# the newest post in full, as the page's headline #}
+          <article class="news-lead">
+            <h2 class="news-lead__title"><a href="{% url 'news_detail' slug=n.slug %}">{{ n.title }}</a></h2>
+            <div class="news-item__meta">{{ n.published_at|date:"l, F j, Y" }}</div>
+            <div class="article-body">
+              {% if "<" in n.body %}{{ n.body|safe }}{% else %}{{ n.body|linebreaks }}{% endif %}
+            </div>
+          </article>
+          {% if posts|length > 1 %}<h4 class="news-more__title">More news</h4>{% endif %}
+        {% else %}
+          <div class="news-item">
+            <h4 class="news-item__title"><a href="{% url 'news_detail' slug=n.slug %}">{{ n.title }}</a></h4>
+            <div class="news-item__meta">{{ n.published_at|date:"Y-m-d" }}</div>
             {% if n.summary %}
               <p class="news-item__summary">{{ n.summary|safe }}</p>
             {% else %}
-              <p class="news-item__summary">{{ n.body|safe|truncatechars:180 }}</p>
+              <p class="news-item__summary">{{ n.body|striptags|truncatechars:180 }}</p>
             {% endif %}
-            <div class="news-item__meta">{{ n.published_at|date:"Y-m-d H:i" }}</div>
-
-          </li>
-        {% endfor %}
-      </ul>
+          </div>
+        {% endif %}
+      {% endfor %}
 
       {% if page_meta.total_pages > 1 %}
         <nav class="pager">
@@ -45,4 +52,5 @@
     </div>
   </section>
 </main>
+{% include "pages/news_countdown.html" %}
 {% endblock %}

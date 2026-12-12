@@ -1,0 +1,67 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Crypto bazaar</div>{% endblock %}
+{% block content %}
+{% if messages %}<ul class="messagelist">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p>Characters bought with USDC/USDT on Polygon. The worker (manage.py crypto_bazaar, every minute) matches payments,
+moves characters and pays sellers by itself. You only act on the two lists below when they are not empty.</p>
+<ul>
+  <li>Wallet: <code>{{ wallet }}</code> (<a href="https://polygonscan.com/address/{{ wallet }}" target="_blank" rel="noopener">Polygonscan</a>)</li>
+  <li>Balances: {% for k, v in balances.items %}<b>{{ k }}</b> {{ v }} &nbsp; {% endfor %} &middot; POL for network fees: <b>{{ pol|default:"?" }}</b></li>
+  <li>Fees forwarded to: {% if owner %}<code>{{ owner }}</code>{% else %}<i>not set (CRYPTO_OWNER_ADDRESS): fees stay in the wallet</i>{% endif %}</li>
+</ul>
+
+<h2>Payments that match no order ({{ unmatched|length }})</h2>
+<p>Wrong amount, or paid after the character was sold. Ask the payer (Discord ticket) for an address to refund to &mdash;
+never refund to an exchange's sending address &mdash; or keep it if it was meant for us.</p>
+<table style="width:100%">
+  <thead><tr><th>When (block)</th><th>Amount</th><th>From</th><th>Tx</th><th></th></tr></thead>
+  <tbody>
+  {% for d in unmatched %}
+    <tr><td>{{ d.block }}</td><td><b>{{ d.amount }}</b> {{ d.token|upper }}</td><td><code>{{ d.from_addr }}</code></td>
+      <td><a href="https://polygonscan.com/tx/{{ d.tx_hash }}" target="_blank" rel="noopener">{{ d.tx_hash|truncatechars:14 }}</a></td>
+      <td>
+        <form method="post" style="display:inline">{% csrf_token %}
+          <input type="hidden" name="tx" value="{{ d.tx_hash }}"><input type="hidden" name="index" value="{{ d.log_index }}">
+          <input type="text" name="to" placeholder="refund to 0x..." size="20">
+          <button name="action" value="refund" class="button default" onclick="return confirm('Refund {{ d.amount }} {{ d.token|upper }}?')">Refund</button>
+          <button name="action" value="keep" class="button" onclick="return confirm('Keep it?')">Keep</button>
+        </form>
+      </td></tr>
+  {% empty %}<tr><td colspan="5">None.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:20px">Payouts held over the automatic limit ({{ held|length }})</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Kind</th><th>Amount</th><th>To</th><th>Order</th><th></th></tr></thead>
+  <tbody>
+  {% for p in held %}
+    <tr><td>{{ p.id }}</td><td>{{ p.kind }}</td><td><b>{{ p.amount }}</b> {{ p.token|upper }}</td><td><code>{{ p.to_addr }}</code></td><td>{{ p.order_id|default:"" }}</td>
+      <td><form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ p.id }}">
+        <button name="action" value="release" class="button default">Release</button></form></td></tr>
+  {% empty %}<tr><td colspan="6">None.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:20px">Recent payouts</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Kind</th><th>Amount</th><th>To</th><th>Status</th><th>Tx</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for p in payouts %}
+    <tr><td>{{ p.id }}</td><td>{{ p.kind }}</td><td>{{ p.amount }} {{ p.token|upper }}</td><td><code>{{ p.to_addr|truncatechars:16 }}</code></td>
+      <td>{{ p.status }}</td><td>{% if p.tx_url %}<a href="{{ p.tx_url }}" target="_blank" rel="noopener">view</a>{% endif %}</td><td>{{ p.error|default:"" }}</td></tr>
+  {% empty %}<tr><td colspan="7">None yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2 style="margin-top:20px">Recent orders</h2>
+<table style="width:100%">
+  <thead><tr><th>#</th><th>Offer</th><th>Buyer</th><th>Seller</th><th>Pays</th><th>Fee</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for o in orders %}
+    <tr><td>{{ o.id }}</td><td>{{ o.offer_id }}</td><td>{{ o.buyer_account_id }}</td><td>{{ o.seller_account_id }}</td>
+      <td>{{ o.amount }} {{ o.token|upper }}</td><td>{{ o.fee }}</td><td>{{ o.status }}</td></tr>
+  {% empty %}<tr><td colspan="7">None yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

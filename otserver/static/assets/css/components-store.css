@@ -72,3 +72,20 @@
 .rules h3{ margin:0 0 6px; color:#5a3f24; }
 .rules ul{ margin:0; padding-left:18px; line-height:1.45; }
 .center{ text-align:center; }
+/* Pix through Mercado Pago */
+.btn--pix { width:100%; margin-top:6px; background:linear-gradient(180deg,#32bcad,#1f8f84); color:#fff; font-weight:800; border:1px solid #5fd6c9; }
+.btn--pix:hover { filter:brightness(1.08); }
+.pix-modal { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+.pix-modal[hidden] { display:none; }
+.pix-modal__box { position:relative; width:100%; max-width:380px; background:linear-gradient(180deg,#2e271d,#221d16); border:1px solid #6b5a3e; border-radius:14px; padding:18px; color:#e6dcc2; text-align:center; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+.pix-modal__box h3 { margin:0 0 4px; font-family:Cinzel,serif; color:#f1dca0; }
+.pix-modal__close { position:absolute; top:8px; right:10px; background:none; border:0; color:#cfc6b0; font-size:24px; cursor:pointer; }
+.pix-modal__amount { margin:0 0 10px; color:#e9b949; font-weight:700; }
+.pix-modal__qr { width:220px; height:220px; background:#fff; padding:8px; border-radius:10px; }
+.pix-modal__label { display:block; margin:12px 0 4px; font-size:.85rem; color:#cfc6b0; text-align:left; }
+.pix-modal__copyrow { display:flex; gap:6px; }
+.pix-modal__code { flex:1; min-width:0; padding:8px; border-radius:8px; border:1px solid #5c4f3d; background:#1a1611; color:#eadfc3; font-family:ui-monospace,Consolas,monospace; font-size:.75rem; }
+.pix-modal__status { margin:12px 0 6px; font-weight:700; color:#e9b949; }
+.pix-modal__status.is-paid { color:#8fe08a; }
+.pix-modal__status.is-bad { color:#ff8a7a; }
+.pix-modal__hint { font-size:.8rem; margin:0; }

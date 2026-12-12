@@ -1,0 +1,141 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / {{ title }}</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">{{ title|upper }}</h3>
+    <p class="muted systems-intro">
+      Crafted at {{ station_item }}.
+      {% if station.maxLevel %}Level cap: <b>{{ station.maxLevel }}</b>.{% endif %}
+    </p>
+
+    {% if ranks %}
+    <p class="muted systems-intro">
+      Level 1-{{ station.maxLevel }}, split into {{ ranks|length }} ranks. Reaching a rank's level cap unlocks that
+      rank's <b>Upgrade {{ station_name|capfirst }}</b> recipe &mdash; crafting and collecting it is what actually
+      raises your {{ station_name }}'s tier, not the level alone.{% if key == "blacksmith" %} Bars are smelted here too and go into everything else.{% endif %}
+      {% if key == "blacksmith" %}The same ranks decide what you can repair: see
+      <a href="{% url 'systems_durability' %}">Durability</a>.{% endif %}
+    </p>
+
+    {% for rank in ranks %}
+    <div class="rank-section rank-section--{{ rank.letter }}">
+      <span class="rank-badge rank-badge--{{ rank.letter }}">{{ rank.letter }}</span>
+      <span class="rank-section__title">Rank {{ rank.letter }}</span>
+      <span class="rank-section__meta">{{ rank.level_range }}</span>
+    </div>
+
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr><th>Recipe</th><th>What it is</th><th class="num">Level</th><th class="num">Time</th><th class="num">XP</th><th>Materials</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rank.recipes %}
+          <tr>
+            <td>
+              <span class="systems-name">
+                {% if r.resultItem %}<img src="{% static 'assets/img/items/' %}{{ r.resultItem }}.gif" onerror="this.remove()" alt="">{% endif %}
+                <b>{{ r.name }}</b>
+              </span>
+            </td>
+            <td class="bonus-cell">
+              {% if r.isMaterial %}
+                <span class="seasoning-tag">Material</span>
+                <span class="bonus-note">Used in other recipes.{% if r.resultCount and r.resultCount > 1 %} Makes {{ r.resultCount }}.{% endif %}</span>
+              {% else %}
+                <div class="bonus-list">
+                  {% for b in r.stats %}<span class="bonus-chip bonus-chip--{{ b.kind }}">{{ b.text }}</span>{% endfor %}
+                </div>
+                {% if r.note %}<span class="bonus-note">{{ r.note }}</span>{% endif %}
+              {% endif %}
+            </td>
+            <td class="num">{{ r.levelRequired }}</td>
+            <td class="num">{{ r.timeDisplay }}</td>
+            <td class="num">{{ r.xp }}</td>
+            <td>
+              <div class="materials-list">
+                {% for m in r.materials %}
+                <span class="item-chip"><img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt=""><b>{{ m.count }}&times;</b> {{ m.name }}</span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+
+          {% if rank.upgrade_to_next %}
+          <tr class="row--upgrade">
+            <td>
+              <span class="systems-name">
+                <img src="{% static 'assets/img/items/' %}{{ rank.upgrade_to_next.resultItem }}.gif" onerror="this.remove()" alt="">
+                <b>{{ rank.upgrade_to_next.name }}</b>
+              </span>
+            </td>
+            <td class="bonus-cell"><span class="bonus-note">Raises your {{ station_name }} to Rank {{ rank.upgrade_to_next.unlocksRank }}.</span></td>
+            <td class="num">{{ rank.upgrade_to_next.levelRequired }}</td>
+            <td class="num">{{ rank.upgrade_to_next.timeDisplay }}</td>
+            <td class="num">{{ rank.upgrade_to_next.xp }}</td>
+            <td>
+              <div class="materials-list">
+                {% for m in rank.upgrade_to_next.materials %}
+                <span class="item-chip"><img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt=""><b>{{ m.count }}&times;</b> {{ m.name }}</span>
+                {% endfor %}
+              </div>
+              <span class="unlock-tag">Unlocks Rank {{ rank.upgrade_to_next.unlocksRank }}</span>
+            </td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr>
+            <th>Recipe</th>
+            <th class="num">Level</th>
+            <th class="num">Time</th>
+            <th class="num">XP</th>
+            <th>Materials</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in recipes %}
+          <tr>
+            <td>
+              <span class="systems-name">
+                {% if r.resultItem %}
+                <img src="{% static 'assets/img/items/' %}{{ r.resultItem }}.gif" onerror="this.remove()" alt="">
+                {% endif %}
+                <b>{{ r.name }}</b>
+              </span>
+            </td>
+            <td class="num">{{ r.levelRequired }}</td>
+            <td class="num">{{ r.timeDisplay }}</td>
+            <td class="num">{{ r.xp }}</td>
+            <td>
+              <div class="materials-list">
+                {% for m in r.materials %}
+                <span class="item-chip">
+                  <img src="{% static 'assets/img/items/' %}{{ m.id }}.gif" onerror="this.remove()" alt="">
+                  <b>{{ m.count }}&times;</b> {{ m.name }}
+                </span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

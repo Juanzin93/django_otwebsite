@@ -1,0 +1,86 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Lucera - Ranked War{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">LUCERA - RANKED WAR</h3>
+    <p class="muted" style="margin:6px 0 14px;">
+      Lucera is the ranked PvP world: everyone fights at level 31 with the same gear for their vocation, in free for all,
+      squads or war matches. Create a Lucera character on your account page and pick it from the character list.
+    </p>
+    {% if not season %}
+      <p>The first season has not started yet.</p>
+    {% else %}
+      <h4 style="margin:4px 0;">Season {{ season.id }} &middot; ends {{ ends|date:"j M Y" }} ({{ days_left }} days left)</h4>
+      {% if rows %}
+      <table class="table hs" style="width:100%;">
+        <thead>
+          <tr><th>#</th><th>Player</th><th>Tier</th><th>RP</th><th>Matches</th><th>Wins</th><th>K / D / A</th><th>Peak</th></tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td>{{ r.pos }}</td>
+            <td><a href="{% url 'character_detail' r.name %}">{{ r.name }}</a><br><small>{{ r.voc }}</small></td>
+            <td>{{ r.tier }}</td>
+            <td><b>{{ r.rp }}</b></td>
+            <td>{{ r.matches }}</td>
+            <td>{{ r.wins }} ({{ r.winrate }}%)</td>
+            <td>{{ r.kills }} / {{ r.deaths }} / {{ r.assists }}</td>
+            <td>{{ r.peak_rp }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if pages > 1 %}
+      <nav class="pager" style="margin-top:8px;">
+        {% if has_prev %}<a class="link" href="?page={{ page|add:-1 }}">&lsaquo; Prev</a>{% endif %}
+        <span>Page {{ page }} / {{ pages }}</span>
+        {% if has_next %}<a class="link" href="?page={{ page|add:1 }}">Next &rsaquo;</a>{% endif %}
+      </nav>
+      {% endif %}
+      {% else %}
+        <p>Nobody has played a ranked match this season yet.</p>
+      {% endif %}
+
+      <h4 style="margin:18px 0 4px;">Latest matches</h4>
+      {% if matches %}
+      <table class="table" style="width:100%;">
+        <thead><tr><th>When</th><th>Mode</th><th>Arena</th><th>Players</th><th>Winner</th><th>Ranked</th></tr></thead>
+        <tbody>
+        {% for m in matches %}
+          <tr>
+            <td>{{ m.ended|date:"j M H:i" }}</td>
+            <td>{{ m.mode_name }}</td>
+            <td>{{ m.arena }}</td>
+            <td>{{ m.players }}</td>
+            <td>{% if m.winner %}{{ m.winner }}{% if m.mode != "ffa" and m.mode != "br1" %}'s team{% endif %}{% else %}-{% endif %}</td>
+            <td>{% if m.ranked %}yes{% else %}no{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <p>No matches yet this season.</p>
+      {% endif %}
+    {% endif %}
+
+    {% if hall %}
+      <h4 style="margin:18px 0 4px;">Past seasons</h4>
+      {% for h in hall %}
+        <p style="margin:8px 0 2px;"><b>Season {{ h.season }}</b></p>
+        <table class="table" style="width:100%;">
+          <tbody>
+          {% for r in h.rows %}
+            <tr><td style="width:40px;">{{ r.position }}</td><td>{{ r.name }}</td><td>{{ r.tier }}</td><td>{{ r.rp }} RP</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% endfor %}
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

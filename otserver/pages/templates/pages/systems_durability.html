@@ -1,0 +1,75 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Durability &amp; Repairs{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs"><a href="{% url 'systems_index' %}">Systems</a> / Durability &amp; Repairs</p>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">DURABILITY &amp; REPAIRS</h3>
+    <p class="muted systems-intro">
+      Weapons, shields, bows and every piece of armor wear out with use. A weapon wears as you swing or shoot
+      it; armor, helmets, legs, boots and shields wear as you are hit (shields faster when they block).
+      A typical piece lasts about <b>ten hours of hunting</b>. Ammunition, spears, throwing weapons, wands,
+      rings and amulets never wear.
+    </p>
+    <ul class="rulelist">
+      <li><b>Look at an item</b> to see its durability ("Durability: 73%").</li>
+      <li>At <b>10% left</b> you get a warning that it is badly worn.</li>
+      <li>At <b>0%</b> it is <b>broken</b>: it gives no attack, defense or armor at all until it is repaired.
+          A broken item is never destroyed.</li>
+    </ul>
+
+    <h4 class="section__title">Repairing at a smith</h4>
+    <p class="muted systems-intro">
+      Any of the smiths below repairs <i>everything</i> you wear and carry in one go: say <b>repair</b>, they
+      name the price, answer <b>yes</b>. A full repair costs 30% of the item's smith value, less for an item
+      that is only partly worn.
+    </p>
+    <div class="materials-list" style="margin:6px 0 18px">
+      {% for s in smiths %}<span class="item-chip">{{ s }}</span>{% endfor %}
+    </div>
+
+    <h4 class="section__title">Repairing it yourself: the Blacksmith</h4>
+    <p class="muted systems-intro">
+      A <a href="{% url 'systems_profession' 'blacksmith' %}">Blacksmith</a> repairs for iron bars instead of
+      gold: lay the worn items on an anvil and use the anvil. Every repair gives Blacksmith experience. What you
+      can repair depends on the item's <b>smith tier</b> (1&ndash;5, by its stats; forged tiers count extra) against your
+      anvil's <b>rank</b> (E&ndash;A, unlocked with the Upgrade Anvil recipes, the same as the cooking oven):
+    </p>
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead><tr><th class="num">Smith tier</th><th>Anvil rank</th><th class="num">Blacksmith level</th><th class="num">Iron bars (fully broken)</th></tr></thead>
+        <tbody>
+          {% for tier, level in tier_levels %}
+          <tr><td class="num">{{ tier }}</td><td>{% cycle "E" "D" "C" "B" "A" %}</td><td class="num">{{ level }}</td><td class="num">{% widthratio tier 1 2 %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="section__title">Repair prices of the gear sold in shops</h4>
+    <div class="systems-table-wrap">
+      <table class="systems-table">
+        <thead>
+          <tr><th>Item</th><th>Kind</th><th class="num">Smith tier</th><th class="num">Smith repair (gold, full)</th><th class="num">Anvil (iron bars, full)</th><th class="num">Blacksmith level</th></tr>
+        </thead>
+        <tbody>
+          {% for g in gear %}
+          <tr>
+            <td><img src="{% static 'assets/img/items/' %}{{ g.id }}.gif" onerror="this.remove()" alt="" style="vertical-align:middle"> {{ g.name }}</td>
+            <td>{{ g.kind }}</td>
+            <td class="num">{{ g.tier }}</td>
+            <td class="num">{{ g.npc_full }}</td>
+            <td class="num">{{ g.bars_full }}</td>
+            <td class="num">{{ g.level }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

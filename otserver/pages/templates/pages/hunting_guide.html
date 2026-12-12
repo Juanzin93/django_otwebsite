@@ -1,0 +1,143 @@
+{% extends "pages/index.html" %}
+{% load static %}
+{% load i18n %}
+
+{% block title %}{% trans "Hunting Guide" %}{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <p class="crumbs">{% trans "Library" %} / {% trans "Hunting Guide" %}</p>
+
+  <section class="panel panel--parchment hg">
+    <h3 class="panel__title">{% trans "HUNTING GUIDE" %}</h3>
+    <p class="hg-intro">
+      {% blocktrans %}Pick your level, then a city. Every card is a hunting ground: the monsters you'll meet, the experience
+      each one gives, and where to find it &mdash; copy the coordinates and look them up on your minimap.
+      These are suggestions for an average character: a strong build can go one tab higher, a weak one should stay a tab lower.{% endblocktrans %}
+    </p>
+
+    <div class="hg-tabs" role="tablist">
+      {% for b in brackets %}
+      <button class="hg-tab{% if forloop.first %} is-active{% endif %}" role="tab" data-target="hg-{{ b.from }}">
+        <span class="hg-tab__lvl">{% if b.to %}{{ b.from }}&ndash;{{ b.to }}{% else %}{{ b.from }}+{% endif %}</span>
+        <span class="hg-tab__count">{{ b.grounds|length }} grounds</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="hg-tools">
+      <input type="search" class="hg-search" placeholder="{% trans 'Search a monster or city…' %}" aria-label="{% trans 'Search' %}">
+    </div>
+
+    {% for b in brackets %}
+    <section class="hg-bracket{% if not forloop.first %} is-hidden{% endif %}" id="hg-{{ b.from }}">
+      <div class="hg-cities">
+        <button class="hg-city is-active" data-city="">{% trans "All cities" %}</button>
+        {% for c in b.cities %}<button class="hg-city" data-city="{{ c }}">{{ c }}</button>{% endfor %}
+      </div>
+
+      <div class="hg-grid">
+        {% for g in b.grounds %}
+        <article class="hg-card" data-city="{{ g.city }}" data-search="{{ g.search }}">
+          <header class="hg-card__head">
+            <div>
+              <h4 class="hg-card__title">{{ g.title }}</h4>
+              <div class="hg-card__meta">
+                <span class="hg-badge hg-badge--city">{{ g.city }}</span>
+                <span class="hg-badge">{{ g.floor }}</span>
+                {% if g.premium %}<span class="hg-badge hg-badge--prem">Premium</span>{% endif %}
+              </div>
+            </div>
+            <div class="hg-card__level" title="Suggested level">{{ g.min_level }}+</div>
+          </header>
+
+          <ul class="hg-monsters">
+            {% for m in g.monsters_shown %}
+            <li class="hg-mon" title="{{ m.name }}: {{ m.exp }} exp, {{ m.hp }} hp">
+              <img src="{{ m.img }}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+              <span class="hg-mon__name">{{ m.name }}</span>
+              <span class="hg-mon__exp">{{ m.exp }} exp</span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% if g.monsters_more %}<p class="hg-more">+ {{ g.monsters_more }} more</p>{% endif %}
+
+          <footer class="hg-card__foot">
+            <button class="hg-copy" data-copy="{{ g.x }}, {{ g.y }}, {{ g.z }}" title="Copy coordinates">
+              &#128205; {{ g.x }}, {{ g.y }}, {{ g.z }}
+            </button>
+            {% if g.spots > 1 %}<span class="hg-spots">{{ g.spots }} spots nearby</span>{% endif %}
+          </footer>
+        </article>
+        {% endfor %}
+      </div>
+      <p class="hg-empty is-hidden">{% trans "Nothing matches here. Try another city, tab or word." %}</p>
+    </section>
+    {% endfor %}
+
+    <h4 class="hg-section">{% trans "Gates" %}</h4>
+    <p class="hg-intro">
+      {% blocktrans %}Instanced dungeons for parties, scaled by rank. Full details, monsters and loot are on the{% endblocktrans %}
+      <a href="{% url 'systems_gates' %}">{% trans "Gates page" %}</a>.
+    </p>
+    <div class="hg-gates">
+      {% for tier, dungeons in gate_tiers %}
+      <div class="hg-gate">
+        <div class="hg-gate__rank">{{ tier }}</div>
+        <div>
+          <div class="hg-gate__lvl">{% with s=dungeons.0.suggested %}{% if s.level %}{% trans "Level" %} {{ s.level }}+{% endif %}{% endwith %}</div>
+          <div class="hg-gate__names">{% for d in dungeons %}{{ d.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <h4 class="hg-section">{% trans "Quests and tasks" %}</h4>
+    <p class="hg-intro">
+      {% blocktrans %}Quests on this server are hidden treasure and unlock chests rather than a tracked journal, so there
+      is no automatic list to publish yet. Ask in the help channel, or check the other pages under Systems for the
+      crafting, farming and dungeon activities that give you something to work toward.{% endblocktrans %}
+    </p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var root = document.querySelector('.hg');
+  if (!root) return;
+  var search = root.querySelector('.hg-search');
+  function active() { return root.querySelector('.hg-bracket:not(.is-hidden)'); }
+  function apply() {
+    var b = active(); if (!b) return;
+    var city = (b.querySelector('.hg-city.is-active') || {}).dataset.city || '';
+    var q = (search.value || '').trim().toLowerCase(), shown = 0;
+    b.querySelectorAll('.hg-card').forEach(function (c) {
+      var ok = (!city || c.dataset.city === city) && (!q || c.dataset.search.indexOf(q) >= 0);
+      c.classList.toggle('is-hidden', !ok); if (ok) shown++;
+    });
+    b.querySelector('.hg-empty').classList.toggle('is-hidden', shown > 0);
+  }
+  root.querySelectorAll('.hg-tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      root.querySelectorAll('.hg-tab').forEach(function (x) { x.classList.toggle('is-active', x === t); });
+      root.querySelectorAll('.hg-bracket').forEach(function (s) { s.classList.toggle('is-hidden', s.id !== t.dataset.target); });
+      apply();
+    });
+  });
+  root.querySelectorAll('.hg-cities').forEach(function (bar) {
+    bar.addEventListener('click', function (e) {
+      var btn = e.target.closest('.hg-city'); if (!btn) return;
+      bar.querySelectorAll('.hg-city').forEach(function (x) { x.classList.toggle('is-active', x === btn); });
+      apply();
+    });
+  });
+  search.addEventListener('input', apply);
+  root.addEventListener('click', function (e) {
+    var btn = e.target.closest('.hg-copy'); if (!btn) return;
+    var text = btn.dataset.copy, done = function () { btn.classList.add('is-copied'); setTimeout(function () { btn.classList.remove('is-copied'); }, 1200); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done); }
+    else { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (x) {} ta.remove(); }
+  });
+})();
+</script>
+{% endblock %}

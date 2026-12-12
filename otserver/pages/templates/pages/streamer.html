@@ -1,0 +1,95 @@
+{% extends "pages/index.html" %}
+{% block title %}Stream for Premium{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel">
+    <h3 class="panel__title">STREAM FOR PREMIUM</h3>
+    <p>Stream Bestserver Retro on Twitch and get free premium time. The bigger the stream, the bigger the reward:</p>
+    <ul class="kv">
+      {% for goal, days in rules.twitch_tiers %}
+        <li><span>Twitch:</span> <b>{{ goal }}+ viewers at the same time &rarr; {{ days }} days of premium</b></li>
+      {% endfor %}
+      {% if rules.youtube_enabled %}{% for goal, days in rules.youtube_tiers %}
+        <li><span>YouTube:</span> <b>{{ goal }}+ views within {{ rules.youtube_days }} days &rarr; {{ days }} days of premium</b></li>
+      {% endfor %}{% endif %}
+      <li><span>Title:</span> <b>must contain "{{ rules.keyword }}"</b></li>
+      <li><span>Limit:</span> <b>up to {{ rules.max_rewards }} paid streams and {{ rules.max_days }} days of premium every 30 days</b> &mdash; keep streaming and keep your premium</li>
+    </ul>
+    <p>A linked Twitch channel also removes the limit on invite rewards{% if rules.invite_cap %} (other accounts are paid for up to {{ rules.invite_cap }} invited friends every 30 days){% endif %}:
+      share your invite link from the <a href="{% url 'account_manage' %}">account page</a> with your viewers.</p>
+    <p class="muted">Streams count when they were live at least {{ rules.twitch_minutes }} minutes and are paid
+      when the stream ends. Only streams made after you link the channel count, each one once; we check
+      every few minutes and the premium shows the next time you log in. Bought or faked viewers lose the channel and the premium.</p>
+    {% if not rules.twitch_on %}
+      <p class="muted">Not switched on yet: coming soon.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h3 class="panel__title">YOUR CHANNELS</h3>
+    {% if channels %}
+      <ul class="kv">
+        {% for c in channels %}
+          <li><span>{{ c.platform_name }}:</span>
+            <b><a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.handle }}</a></b>
+            {% if c.verified %}<span class="badge ok">linked</span>{% else %}<span class="badge muted">waiting for the code</span>{% endif %}
+            <form method="post" style="display:inline; margin-left:8px;" onsubmit="return confirm('Remove {{ c.handle }}?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove">
+              <input type="hidden" name="channel_id" value="{{ c.id }}">
+              <button class="btn btn--gold" type="submit">Remove</button>
+            </form>
+            {% if not c.verified %}
+              <p class="muted" style="margin:6px 0 0;">Put <b>{{ c.verify_code }}</b> anywhere in your YouTube channel
+                description. We check about once an hour; you can remove it again once the channel shows "linked".</p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No channel linked yet.</p>
+    {% endif %}
+
+    {% if can_add_twitch %}
+      <div style="margin-top:12px;">
+        {% if rules.twitch_on %}
+          <a class="btn btn--blue" href="{% url 'streamer_twitch_connect' %}">Connect with Twitch</a>
+          <span class="muted">You log in on Twitch; we only learn your channel name.</span>
+        {% else %}
+          <span class="muted">Connect with Twitch: coming soon.</span>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if can_add_youtube %}
+      <form method="post" class="login" style="margin-top:12px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_youtube">
+        <label for="channel">YouTube channel link</label>
+        <input class="input" id="channel" name="channel" type="text" placeholder="youtube.com/@yourname" required>
+        <div class="login__actions">
+          <button class="btn btn--blue" type="submit">Add YouTube channel</button>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">YOUR STREAMS</h3>
+    {% if streams %}
+      <ul class="kv">
+        {% for s in streams %}
+          <li><span>{{ s.first_seen|date:"Y-m-d" }}</span>
+            <b>{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title|truncatechars:60 }}</a>{% else %}{{ s.title|truncatechars:60 }}{% endif %}</b>
+            &middot; {% if s.platform == "twitch" %}{{ s.peak }} viewers{% else %}{{ s.views }} views{% endif %}
+            &middot; {% if s.rewarded_at %}{% if s.days %}<b>+{{ s.days }} days premium</b>{% else %}monthly limit reached{% endif %}{% else %}not paid yet{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No streams about the server found yet.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

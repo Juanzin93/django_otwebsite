@@ -1,0 +1,67 @@
+{% extends "pages/index.html" %}
+{% load static %}
+
+{% block title %}Create Character{% endblock %}
+
+{% block content %}
+<main class="col col--center">
+  <section class="panel panel--parchment">
+    <h3 class="panel__title">CREATE CHARACTER</h3>
+    <div class="login">
+      {% if error %}
+        <p class="muted" style="color:#c0392b;">{{ error }}</p>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+
+        <label for="id_name">Character name</label>
+        <input id="id_name" class="input" type="text" name="name" value="{{ name_value }}"
+               minlength="3" maxlength="25" placeholder="e.g. Sir Galahad" required>
+
+        <div style="margin:10px 0">
+          <label style="display:block; margin-bottom:4px;">Sex</label>
+          <label style="display:inline-flex; gap:6px; align-items:center; margin-right:16px;">
+            <input type="radio" name="sex" value="1" {% if sex_value == "1" %}checked{% endif %}> Male
+          </label>
+          <label style="display:inline-flex; gap:6px; align-items:center;">
+            <input type="radio" name="sex" value="0" {% if sex_value == "0" %}checked{% endif %}> Female
+          </label>
+        </div>
+
+        <div style="margin:10px 0">
+          <label style="display:block; margin-bottom:4px;">World</label>
+          <label style="display:inline-flex; gap:6px; align-items:center; margin-right:16px;">
+            <input type="radio" name="world" value="1" {% if world_value != "2" %}checked{% endif %}> BestServerRetro
+          </label>
+          <label style="display:inline-flex; gap:6px; align-items:center;">
+            <input type="radio" name="world" value="2" {% if world_value == "2" %}checked{% endif %}> Lucera (ranked war)
+          </label>
+          <p class="muted" style="margin:4px 0 0;">Lucera: free-for-all matches, everyone at level 31 with the same gear for their vocation.</p>
+        </div>
+
+        <div id="lucera_vocation" style="margin:10px 0;{% if world_value != "2" %} display:none;{% endif %}">
+          <label style="display:block; margin-bottom:4px;">Vocation in Lucera</label>
+          {% for value, label in lucera_vocations %}
+          <label style="display:inline-flex; gap:6px; align-items:center; margin-right:16px;">
+            <input type="radio" name="vocation" value="{{ value }}" {% if vocation_value == value %}checked{% endif %}> {{ label }}
+          </label>
+          {% endfor %}
+          <p class="muted" style="margin:4px 0 0;">You can still switch vocation in the Lucera lobby before each match.</p>
+        </div>
+        <script>
+          document.querySelectorAll('input[name="world"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+              document.getElementById('lucera_vocation').style.display = (this.value === '2' && this.checked) ? '' : 'none';
+            });
+          });
+        </script>
+
+        <div class="login__actions">
+          <button class="btn btn--blue" type="submit">Create</button>
+          <a class="btn btn--gold" href="{{ back_url }}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+</main>
+{% endblock %}

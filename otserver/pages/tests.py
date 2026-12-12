@@ -3,7 +3,7 @@ from django.test import TestCase
 # Create your tests here.
 import socket, struct
 
-def debug_otserver(host="192.168.1.105", port=7171):
+def debug_otserver(host="127.0.0.1", port=7171):
     with socket.create_connection((host, port), timeout=5) as sock:
         sock.sendall(b"\xFF\xFF")
         data = sock.recv(2)
